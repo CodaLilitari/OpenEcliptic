@@ -1,0 +1,37 @@
+# Never commit third-party legacy engines, binaries, game assets, databases, or upstream clones.
+# Point OpenEcliptic tools at your own local copies instead.
+archives/
+upstream/
+output/
+
+# Legacy binaries, ActiveX/VB6 runtimes, compressed archives, and SQLite databases
+*.zip
+*.[zZ][iI][pP]
+*.[rR][aA][rR]
+*.7[zZ]
+*.exe
+*.[eE][xX][eE]
+*.dll
+*.[dD][lL][lL]
+*.ocx
+*.[oO][cC][xX]
+*.db
+*.db-shm
+*.db-wal
+
+# Python / virtual environments / caches
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

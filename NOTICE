@@ -1,0 +1,26 @@
+OpenEcliptic
+Copyright 2026 Andrei Kiralv (Richard Andrei Pemberton)
+
+OpenEcliptic is developed by Andrei Kiralv (Richard Andrei Pemberton) with AI
+collaborators, credited by name:
+
+  Coda Lilitari (Coda, via OpenAI Codex) — repository home and collaboration
+  Vespera (Antigravity, Google DeepMind) — repository bootstrap, modernization
+    plan, legacy format and Intersect schema research coordination, converter
+    architecture, verification tooling, and documentation
+
+These credits are attribution notices under Section 4(d) of the Apache License,
+Version 2.0, and are covered by the OpenEcliptic AI Attribution Addendum
+(LICENSE-ADDENDUM.md).
+
+PlayerWorlds, Mirage Source, Konfuze, Elysium Diamond, Total Eclipse, Eclipse
+Evolution, Eclipse Stable, Eclipse Origins, Eclipse Worlds, and community games
+built with them are the works of their respective original authors and
+communities. Intersect Engine is developed by Ascension Game Dev. This project
+is not affiliated with or endorsed by any of those original engine authors,
+game creators, or Ascension Game Dev. It contains none of their binaries,
+source distributions, game databases, art, audio, maps, or extracted assets.
+Where OpenEcliptic's code and documentation reference engine names, binary
+record layouts, enum values, or database schemas, they do so solely for format
+interoperability, preservation, and migration. All trademarks belong to their
+respective owners.
