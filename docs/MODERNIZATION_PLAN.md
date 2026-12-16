@@ -2,79 +2,75 @@
 
 OpenEcliptic follows the phased, evidence-driven modernization framework established in [OpenOutwars](https://github.com/CodaLilitari/OpenOutwars) (`docs/roadmap.md`): preserve and catalog real legacy artifacts locally without redistributing them, reverse-engineer every format and schema directly from primary source code and binary evidence, build a verified read-only conversion and parity pipeline, and stage modern dual-front-door tooling plus clean-room / binary-only recovery pathways where needed.
 
-The primary goal is to rescue and modernize 2D MORPGs built on **PlayerWorlds** and the broader **Mirage Source / Eclipse** Visual Basic 6 engine family by converting their worlds, databases, art, and audio cleanly into [Intersect Engine](https://github.com/AscensionGameDev/Intersect-Engine) — while keeping an honest, structured path open for compiled-only VB6 builds and custom-engine preservation.
+The primary goal is to rescue and modernize 2D MORPGs built on **PlayerWorlds** and the broader **Mirage Source / Eclipse** Visual Basic 6 engine family by converting their worlds, databases, art, and audio cleanly into [Intersect Engine](https://github.com/AscensionGameDev/Intersect-Engine) (`v0.8.0-beta.583`, .NET 8 / EF Core `8.0.11`) — while keeping an honest, structured path open for compiled-only VB6 builds and custom-engine preservation.
 
 ---
 
 ## Guiding principles
 
-- **Code, specifications, and reproducible tooling only ("Bring your own files").** This repository never commits third-party legacy engines, compiled executables, ActiveX/VB6 runtimes, game databases, tilesets, sprites, audio, maps, or cloned upstream repositories. All inspection and conversion tools treat input game archives as strictly read-only.
+- **Code, specifications, and reproducible tooling only ("Bring your own files").** This repository never commits third-party legacy engines, compiled executables, ActiveX/VB6 runtimes, game databases, tilesets, sprites, audio, maps, or cloned upstream repositories. Local test corpora are hydrated reproducibly from pinned public URLs and SHA-256 digests via `scripts/fetch_corpus.py` and [docs/corpus_manifest.json](corpus_manifest.json). All inspection and conversion tools treat input game archives as strictly read-only.
 - **Zero guesswork; cite primary evidence.** Every VB6 UDT field offset, string encoding rule, tile attribute enum, sprite direction order, color-key transparency convention, and Intersect SQLite column or binary/compressed blob format must be grounded in actual source files, hex receipts, or measured test fixtures. Guesses are marked explicitly and corrected in place when disproven.
 - **License hygiene.** OpenEcliptic is licensed under [Apache License 2.0](../LICENSE) with the [OpenEcliptic AI Attribution Addendum](../LICENSE-ADDENDUM.md) and [NOTICE](../NOTICE). Any future companion tools bound to incompatible licenses (for example, GPL editor add-ons) live in strictly separate repositories.
 
 ---
 
-## Phase 0: Survey & corpus preservation (`in progress`)
+## Phase 0: Survey & corpus preservation (`done`)
 
 Establish a reproducible local test corpus covering the full PlayerWorlds and Eclipse lineage so converter design is driven by real games rather than idealized specs.
 
-- **Engine lineage corpus (local `archives/`, never committed):**
-  - Mirage Source baselines (`ms303`, `ms4dmba`)
-  - **PlayerWorlds** (`1.4.2`) and bridge ancestors (`Konfuze Classic`, `Elysium Diamond`)
-  - **Eclipse Evolution / Total / Stable** (`Total Eclipse 1.0`, `Eclipse Evolution 2.7/2.8`, `Eclipse Stable`)
-  - **Eclipse Origins & derivatives** (`Eclipse Origins 2.0 / 2.3 / 3.0 / 4.2.2 / 4.3.2`, `Eclipse Worlds 1.2.7`)
-- **Real community games & resource packs (local `archives/`, never committed):**
-  - Representative games across eras (such as `Crystalshire DE`, `Deloria`, `Eight Destinies`, `Spirea Reborn`, `Thrones of War`, `Midgard Classic`, `Skywyre 3`, `Pokemon Origins`, and additional community builds/packs).
-- **Cataloging & fingerprinting (`docs/ARCHIVE_CATALOG.md`):**
-  - Record upstream source URLs, local layout, source-available (`.vbp`/`.bas`/`.frm`) vs. compiled-only (`.exe`) status, asset counts, image dimensions, transparency conventions, and data file formats observed.
-  - Flag binary-only clients early so Phase 4 decompilation/fingerprinting scope is known from day one.
+- **Reproducible clean-room hydration (`scripts/fetch_corpus.py`, [docs/corpus_manifest.json](corpus_manifest.json)):**
+  - 30 commit-pinned entries (`463.17 MB` total downloadable payloads) with exact SHA-256 digests, byte sizes, traversal-safe unpacking, and `--verify-only` / `--category` / `--only` filters (`30/30` verified locally).
+- **Engine lineage & community game corpus (local `archives/`, never committed — 28 datasets, 2.2 GB unpacked):**
+  - **15 legacy engines:** Mirage Source (`ms303`, `ms4dmba`), **PlayerWorlds 1.4.2**, bridge ancestors (`konfuze_classic`, `elysiumdiamond_3.2.0`), **Total Eclipse 1.0**, **Eclipse Evolution 2.7 / 2.8**, **Eclipse Stable**, **Eclipse Origins 2.0 / 2.3 / 3.0 / 4.2.2 / 4.3.2**, and **Eclipse Worlds 1.2.7**.
+  - **8 legacy games & 4 community builds:** `crystalshire_de`, `crystalshire_updated`, `deloria`, `eight_destinies`, `spirea_reborn`, `thronesofwar_5.0.4`, `midgard_classic`, `skywyre_3`, `robin.pokemon_origins`, `eclipse_the_final_frontier`, `eclipseorigins_4.3.4_release`, and `xtremeworlds_1.9.7_source`.
+  - **Reference sample & pinned upstreams:** 24-file official `AscensionGameDev/Intersect-Assets` reference sample plus pinned `upstream/intersect` (`6c9d8853309d`) and `upstream/legacy-reference` (`584e2ed0d90a`).
+- **Cataloging & compiled-only watchlist ([docs/ARCHIVE_CATALOG.md](ARCHIVE_CATALOG.md)):**
+  - Documented exact URLs, source vs. compiled-only status (flagging `playerworlds_1.4.2`, `eclipsetotal_1.0`, `midgard_classic`, and `eclipseorigins_4.3.4_release` as VB6 native compiled-only), asset counts, dimensions, and measured per-sheet BMP `(0,0)` color keys.
 
 ---
 
-## Phase 1: Reverse-engineering & format specification (`in progress`)
+## Phase 1: Reverse-engineering & format specification (`done`)
 
 Produce byte-exact, implementation-ready specifications for both ends of the conversion pipeline directly from real source trees (kept locally under gitignored `upstream/`).
 
-### 1A. Legacy VB6 engine formats (`docs/LEGACY_FORMATS.md`)
+### 1A. Legacy VB6 engine formats ([docs/LEGACY_FORMATS.md](LEGACY_FORMATS.md))
 
-Audit `modTypes.bas`, `modConstants.bas`, `modDatabase.bas`, DirectDraw7/DirectX8 rendering routines, and audio modules across:
+Audited 14 engine lineages directly from `legacygamedev/reference` (`584e2ed0d90a504a4b6b285917f31baf2e794cd3`) and cross-checked against `.NET` `VB6File.vb` and real binary fixtures across:
 
-- **Family A:** PlayerWorlds 1.4.2 (and deltas vs. Mirage Source, Konfuze Classic, Elysium Diamond)
-- **Family B:** Total Eclipse 1.0, Eclipse Evolution 2.7/2.8, Eclipse Stable
-- **Family C:** Eclipse Origins 2.0–4.3.2, Eclipse Worlds 1.2.7, Crystalshire DE
+- **Family A:** Mirage Source 3.0.3, PlayerWorlds 1.4.2 (plus Midgard Classic), Konfuze Classic, Elysium Diamond 3.2.0 / 3.3.0
+- **Family B:** Total Eclipse 1.0, Eclipse Evolution 1.0 / 2.7 / 2.8, Eclipse Stable (plus Eight Destinies)
+- **Family C:** Eclipse Origins 2.0 / 2.3 / 3.0 / 4.2.2 / 4.3.2 / 4.3.4, Crystalshire DE / Updated, Eclipse Worlds 1.2.7, Skywyre 3, Eclipse: The Final Frontier
 
-Document with byte-level precision:
-- VB6 `Open ... For Binary` + `Put`/`Get` serialization rules (`Byte`, `Boolean`, `Integer`, `Long`, `Single`, fixed-length `String * N` padding, variable-length `String` uint16 length prefixes inside UDTs, fixed array bounds `0 To N` vs `1 To N`, and dynamic array descriptors vs. explicit dimension headers) verified against every `Save*`/`Load*` sub.
-- INI and script formats (`classes.ini`, `data.ini`, `config.ini`, SadScript `Main.txt`).
-- Map dimensions, layer stacks, and exact integer values for tile attributes, item/NPC/spell/shop/resource/animation/class enums.
-- Rendering and asset geometry verified directly from blitting code (`BltTile`, `BltPlayer`, `BltNpc`, `BltItem`, `BltPaperdoll`, surface init): directory layout, tile sizes, tileset column counts, mega-sheet vs. per-sprite files, frame sizes, exact direction order, frame order per direction, color-key transparency rules (`(0,0)` pixel vs. `#FF00FF` vs. `#000000` vs. alpha), and audio formats.
-- Deterministic auto-detection heuristics to fingerprint an arbitrary legacy directory by layout, filenames, file sizes, header bytes, and `.vbp` metadata.
+Documented and resolved critical binary and rendering traps:
+- Whole-UDT `Put` column-major tile order (`y`-outer/`x`-inner in Families A/B) vs. field-by-field `For x ... For y` (`x`-outer/`y`-inner in Family C).
+- 18-byte VB6 dynamic 2D array descriptor (`uint16(2) + int32(W) + int32(0) + int32(H) + int32(0)`) in Elysium/EE/ES vs. explicit header dimensions in EO/CSDE/EW.
+- Hidden 2-byte length-prefixed variable strings inside UDTs, `ShopItemRec` Integer→Long shift (`175 B` vs `325 B` in Eclipse Stable), EO 2.3 40 B `Music`, EO 4.x `ExTileRec` (6 extra layers), EO 4.3.2+ `ITEM_TYPE` +4 shift (`npc1.dat` `232 B` vs `228 B`), EW 1.2.7 `NAME_LENGTH=21` & 5 B `TileDataRec`, EO `DirBlock` bits 1..4 (`2,4,8,16`), EO 2.0/2.3-only `(0,0)` tile transparency, and all 4 color-key transparency modes (`#000000`, top-left `(0,0)`, `#FF00FF`, PNG alpha).
 
-### 1B. Target Intersect Engine schema & assets (`docs/INTERSECT_SCHEMA.md`)
+### 1B. Target Intersect Engine schema & assets ([docs/INTERSECT_SCHEMA.md](INTERSECT_SCHEMA.md))
 
-Audit the live upstream `AscensionGameDev/Intersect-Engine` C# source and EF Core SQLite migrations (recording exact commit SHA and version):
-- Exact SQLite `gamedata.db` table DDL, `__EFMigrationsHistory`, SQLite pragmas, and **exact GUID storage format** (verified against EF Core SQLite converters).
-- Exact encoding and compression of every game-object table (`Maps` including `TileData`, `AttributeData`, `Layers`, `Lights`, `Events`, `Spawns`, neighbor GUIDs, `MapFolders`; `Tilesets`; `Items`; `Npcs`; `Shops`; `Spells`; `Resources`; `Animations`; `Classes`; `Projectiles`; `Quests`).
-- Exact client/editor/server resource directory layout (`tilesets`, `entities`, `paperdoll`, `items`, `animations`, `faces`, `fogs`, `resources`, `music`, `sounds`, `gui`), `.png`/`.ogg`/`.wav` requirements, sprite direction row order verified directly from C# rendering code, paperdoll/animation grid geometry, and `resources/config.json` options.
+Audited live upstream `AscensionGameDev/Intersect-Engine` `v0.8.0-beta.583` (`6c9d8853309d54f2ab80b01e00e666a7e0d1e3d1`, .NET 8, `EF Core Sqlite 8.0.11`, `Newtonsoft.Json 13.0.3`, `K4os.Compression.LZ4 1.3.6`):
+- Exact 21-table SQLite `gamedata.db` DDL + all 65 `__EFMigrationsHistory` rows (`8.0.11`), UPPERCASE SQLite `TEXT` GUIDs vs. lowercase JSON GUIDs, non-NULL `[Owned]` value-type columns, `Items.Bound` (`CanDrop`) inversion, `ConditionListsSerializer` string-encoded `Lists`, negative `Spells.VitalDiff` heal semantics, `Resources.States` non-reserved GUIDs, and unique `IntersectTypeSerializationBinder` `$type` resolution.
+- Pure-Python `K4os.Compression.LZ4.LZ4Pickler` v0 wire codec wrapping UTF-8 JSON for `Maps.TileData` and `Maps.Attributes`.
+- Exact `Client`/`Editor`/`Server` resource layouts (`paperdolls/` plural, RMXP 4-row `D,L,R,U` sprites, `.png`/`.ogg`/`.wav`, `<=2048px` tilesets, `10..64` map bounds, bidirectional `MapGrid`, `Options.cs` & `ClientConfiguration.cs`).
 
 ---
 
-## Phase 2: Verified legacy → Intersect converter & parity harness (`planned`)
+## Phase 2: Verified legacy → Intersect converter & parity harness (`done — v0.1.0`)
 
-Build a clean, modular, deterministic converter that transforms legacy PlayerWorlds and Eclipse projects into authentic, loadable Intersect Engine servers and clients without ever mutating the input archive.
+Shipped as the installable `openecliptic` `v0.1.0` Python package (`pyproject.toml`, `src/openecliptic/`, `tests/`) with independent zero-trust verification documented in [docs/VERIFICATION_REPORT.md](VERIFICATION_REPORT.md):
 
-- **Auto-fingerprinting & inspection CLI:** Identify engine family, variant, map/entity counts, missing references, and binary/asset anomalies before converting.
-- **Modular binary & INI readers:** Family-specific readers (`Family A`, `Family B`, `Family C`) outputting a canonical intermediate representation (IR) with explicit provenance, bounds checking, and lossless diagnostics for unsupported or custom fields.
-- **Asset & audio normalization pipeline:**
-  - Graphics: BMP/PNG decoding, deterministic color-key transparency extraction to 32-bit RGBA PNG, tileset sizing/registration into `Tilesets`, mega-sheet slicing, sprite direction-row remapping to Intersect's verified row order, paperdoll alignment, and animation sheet grid conversion.
-  - Audio: `.mid`/`.wav`/`.mp3` normalization into Intersect-compatible `.ogg`/`.wav` directories with consistent naming and manifest mapping.
-- **Authentic Intersect emitter:**
-  - Generate `gamedata.db` adhering to Intersect's exact EF Core SQLite schema, GUID encoding, compressed `TileData`/`AttributeData`, map neighbor links, and deterministic stable IDs (so re-running conversion produces reproducible diffs).
-  - Emit matching `resources/config.json` (`MapOptions`, `SpriteOptions`, `EquipmentOptions`, etc.) and a human/machine-readable migration report flagging every mapped, approximated, and unmapped feature (including SadScript hooks).
-- **Automated verification & parity harness:**
-  - Committed synthetic unit tests (zero third-party data) covering VB6 binary decoding, sprite/tileset transforms, `TileData` encode/decode roundtrips, and SQLite schema constraints.
-  - Local read-only integration tests against the Phase 0 real-world corpus (PlayerWorlds 1.4.2, Eclipse Evolution/Stable, Eclipse Origins, and real community games).
-  - End-to-end validation loading generated `gamedata.db` + `config.json` + assets directly in upstream Intersect Server and Intersect Editor.
+- **CLI & inspection (`src/openecliptic/cli.py`, `__main__.py`, `detect.py`, `vb6_probe.py`):**
+  - `openecliptic inspect`, `probe-exe`, `convert`, and `verify-db` (also runnable via `PYTHONPATH=src python3 -m openecliptic`).
+  - Engine auto-fingerprinting across Families A, B, and C plus VB6 `.exe` (`VB5!` native vs. P-code) and `.dat` record-size probing for compiled-only titles.
+- **Canonical IR & modular readers (`src/openecliptic/ir.py`, `parsers/`):**
+  - Read-only parsers (`vb6_binary.py`, `ini_utils.py`, `family_a.py`, `family_b.py`, `family_c.py`) emitting canonical IR with deterministic diagnostics and clean degradation for unrecognized custom forks.
+- **Asset & audio normalization (`src/openecliptic/assets/`):**
+  - Per-sheet BMP/PNG color-keying to 32-bit RGBA PNG, `<=2048px` 32 px-aligned tileset slicing (preserving stride remapping such as PW stride-7 and Eclipse Stable `TilesInSheets=14`), 12-frame `U,D,L,R` and Skywyre 3×4 → RMXP 4×4 sprite/paperdoll repacking, item/spell icon cropping, animation grid inference, and `.wav`/`.ogg`/`.mid` audio handling.
+- **Authentic Intersect emitter & validator (`src/openecliptic/intersect/`):**
+  - Pure-Python K4os `LZ4Pickler` v0 codec (`lz4pickler.py`), exact 21-table / 65-migration SQLite DDL (`schema.py`), deterministic stable-GUID database + `config.json` writer (`writer.py`), and comprehensive `verify-db` integrity checker.
+- **Verification receipts ([docs/VERIFICATION_REPORT.md](VERIFICATION_REPORT.md)):**
+  - **56/56** unit, contract, and end-to-end tests passing (`tests/test_assets.py`, `test_end_to_end.py`, `test_intersect_writer.py`, `test_lz4pickler.py`, `test_parsers.py`).
+  - **27/27** real legacy archives passing `inspect` → `convert` → `verify-db --resources` (`0` crashes, `0` errors; `551` maps, `63,656` tile placements, `1,148` verified on-disk assets) with **7** bugs caught during independent C#/VB6/pixel auditing, fixed by owning authors, and locked into regression tests.
 
 ---
 
@@ -82,12 +78,13 @@ Build a clean, modular, deterministic converter that transforms legacy PlayerWor
 
 Adopt `OpenOutwars`'s dual front-door tooling architecture so both human world-builders and AI agents operate safely over one shared, validated core:
 
-- **One shared operation core:** Typed migration and inspection operations with JSON Schema (Draft 2020-12) definitions, atomic `inspect` / `plan` / `apply` transactions, strict source-path overwrite refusal, reference-integrity checks, structured before/after diffs, and SHA-256 read/write receipts.
+- **Live .NET 8 Intersect Engine boot smoke tests:** Run generated `gamedata.db` + `config.json` + assets directly inside upstream Intersect Server and Intersect Editor on a machine/CI image with the `.NET 8` SDK installed, closing the final gap beyond static C# contract verification.
+- **One shared operation core:** Typed migration, repair, and inspection operations with JSON Schema (Draft 2020-12) definitions, atomic `inspect` / `plan` / `apply` transactions, strict source-path overwrite refusal, reference-integrity checks, structured before/after diffs, and SHA-256 read/write receipts.
 - **Dual front doors:**
   - **Human review UI:** Interactive visual migration auditor showing side-by-side legacy vs. converted maps, tilesets, sprite sheets, and entity tables with explicit accept/override controls for ambiguous mappings.
   - **Scriptable CLI & MCP stdio server:** Exposing the exact same operation registry for batch migration, automated quality audits, and agent-assisted game rescue workflows.
-- **Script & behavior migration aids:** Static analyzer for VB6 SadScript (`Main.txt`) and custom server hooks that catalogs triggers, maps standard patterns to Intersect Events where possible, and generates structured stubs/checklists for custom logic.
-- **Modern asset enhancement hooks & CI:** Optional content-hashed HD texture/sound pack overlay support (safe fallback to converted originals), multi-platform CI, and automated zero-third-party-asset repository checks.
+- **Script & behavior migration aids:** Static analyzer for VB6 SadScript (`Main.txt` / `.ess`) and Archangel (`.as`) scripts that catalogs triggers, maps standard patterns to Intersect Events where possible, and generates structured stubs/checklists for custom logic.
+- **Modern asset enhancement hooks & CI:** Optional content-hashed HD texture/sound pack overlay support (safe fallback to converted originals), multi-platform CI workflows, and automated zero-third-party-asset repository checks.
 
 ---
 
@@ -96,9 +93,8 @@ Adopt `OpenOutwars`'s dual front-door tooling architecture so both human world-b
 Not every historic PlayerWorlds or Eclipse world ships with VB6 source code, and not every custom engine fork maps 1:1 onto stock Intersect mechanics. Phase 4 keeps two clean-room escape hatches open in parallel:
 
 - **Binary-only VB6 `.exe` recovery pathway:**
-  - Detect native-code vs. VB6 P-code executables and extract embedded form/resource/symbol clues.
-  - Maintain tool-neutral CSV symbol maps (`address,name,kind,confidence,comment`, following `OpenOutwars` conventions) for preserved binary-only builds when needed.
-  - Infer custom UDT field additions/record strides directly from `.dat` corpora and disassembled `LoadMap`/`LoadItem`/`LoadNpc` routines so closed-source community games can still be migrated.
+  - Build on `openecliptic probe-exe` (`src/openecliptic/vb6_probe.py`) to extend native-code vs. VB6 P-code analysis and embedded form/module/resource extraction for closed-source builds (`playerworlds_1.4.2`, `eclipsetotal_1.0`, `midgard_classic`, `eclipseorigins_4.3.4_release`, and non-standard custom forks like `deloria` or `ms4dmba`).
+  - Maintain tool-neutral CSV symbol maps (`address,name,kind,confidence,comment`, following `OpenOutwars` conventions) and infer custom UDT field additions/record strides directly from `.dat` corpora and disassembled `LoadMap`/`LoadItem`/`LoadNpc` routines.
 - **Standalone clean-room compatibility runtime (if needed):**
   - For legacy games whose core mechanics, tile/lighting behavior, or network rules diverge fundamentally from Intersect Engine, stage an optional clean-room portable runtime or Intersect plugin/fork extension backed by deterministic headless verification traces and modern cross-platform rendering/networking — strictly separated from any legacy binary code.
 
@@ -106,7 +102,7 @@ Not every historic PlayerWorlds or Eclipse world ships with VB6 source code, and
 
 ## Immediate next steps
 
-1. Complete Phase 0 corpus collection and publish `docs/ARCHIVE_CATALOG.md` with fixture recommendations across PlayerWorlds, Eclipse Evolution/Stable, Eclipse Origins, and real games.
-2. Complete Phase 1A (`docs/LEGACY_FORMATS.md`) and Phase 1B (`docs/INTERSECT_SCHEMA.md`) directly from real VB6 and Intersect C# source trees.
-3. Implement Phase 2's core Python converter package, synthetic roundtrip test suite, and local real-corpus verification harness against PlayerWorlds 1.4.2, Eclipse Evolution/Stable, Eclipse Origins, and Crystalshire DE.
-4. Validate generated Intersect projects by booting them against upstream Intersect Server / Editor and documenting parity gaps for Phase 3.
+1. Run live boot & editor-open verification of representative converted archives (`playerworlds_1.4.2`, `midgard_classic`, `eclipsestable`, `eight_destinies`, `eclipseorigins_3.0`, `eclipseorigins_4.3.4_release`, `crystalshire_updated`) against compiled `.NET 8` Intersect Server & Editor binaries.
+2. Add GitHub Actions CI running the synthetic test suite (`tests/`), packaging check, and zero-third-party-asset repository audit on every push/PR.
+3. Implement Phase 3's SadScript/Archangel event analyzer, shared atomic operation core, visual migration diff viewer, and companion MCP server.
+4. Expand Phase 4 binary-only UDT fingerprinting for custom community forks (`deloria`, `ms4dmba`, `robin.pokemon_origins`, `spirea_reborn`, `thronesofwar_5.0.4`).

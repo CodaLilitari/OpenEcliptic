@@ -1,0 +1,513 @@
+{
+  "schema_version": 1,
+  "project": "OpenEcliptic",
+  "description": "Clean-room reproducible corpus manifest for legacy PlayerWorlds/Eclipse test fixtures and upstream schema references (all third-party payloads are excluded from git via .gitignore).",
+  "total_entries": 30,
+  "total_download_bytes": 485665602,
+  "entries": [
+    {
+      "name": "eclipseevolution_2.7",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/eclipseevolution_2.7.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "33bc5bcdcc69db0e80050a19b2329afdf59314a4d68029a6ce1c590e6dd3f43d",
+      "size_bytes": 10274007,
+      "zip_relpath": "archives/zips/engines/eclipseevolution_2.7.zip",
+      "unpack_relpath": "archives/engines/eclipseevolution_2.7",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "eclipseevolution_2.8",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/eclipseevolution_2.8.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "81ea31996691376103a18f4a7cfa60233b41808d1ffd3258653c6fbe87570ca4",
+      "size_bytes": 12455311,
+      "zip_relpath": "archives/zips/engines/eclipseevolution_2.8.zip",
+      "unpack_relpath": "archives/engines/eclipseevolution_2.8",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "eclipseorigins_2.0",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/eclipseorigins_2.0.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "682318a357a035c309a8f0f98b925c62c93ff1ca20f4d81531982812fa2e96a5",
+      "size_bytes": 2123019,
+      "zip_relpath": "archives/zips/engines/eclipseorigins_2.0.zip",
+      "unpack_relpath": "archives/engines/eclipseorigins_2.0",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "eclipseorigins_2.3",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/eclipseorigins_2.3.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "174af28d618c14751b2805763c0860b840d123d756d49f0410b5709dc08ff8a2",
+      "size_bytes": 32784304,
+      "zip_relpath": "archives/zips/engines/eclipseorigins_2.3.zip",
+      "unpack_relpath": "archives/engines/eclipseorigins_2.3",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "eclipseorigins_3.0",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/eclipseorigins_3.0.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "9994b7a8d91b0835ca11a9138978ab05dbbda6014e89b783cc60d87e37caa341",
+      "size_bytes": 15569080,
+      "zip_relpath": "archives/zips/engines/eclipseorigins_3.0.zip",
+      "unpack_relpath": "archives/engines/eclipseorigins_3.0",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "eclipseorigins_4.2.2",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/eclipseorigins_4.2.2.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "46817b4d76665d7a5aa217ad5d37cf7db4c83f27e0112ac9e169e9d8d6779ba1",
+      "size_bytes": 37983666,
+      "zip_relpath": "archives/zips/engines/eclipseorigins_4.2.2.zip",
+      "unpack_relpath": "archives/engines/eclipseorigins_4.2.2",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "eclipseorigins_4.3.2",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/eclipseorigins_4.3.2.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "781a4299376165ab818874ff0e76f60f0c6b168b21d765e5b96d7ea4f1d6e366",
+      "size_bytes": 1074347,
+      "zip_relpath": "archives/zips/engines/eclipseorigins_4.3.2.zip",
+      "unpack_relpath": "archives/engines/eclipseorigins_4.3.2",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "eclipsestable",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/eclipsestable.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "0ddfad15e4ec73900c228843d9b54dfb29257fef146676c92c2f54cbc9a44e15",
+      "size_bytes": 21238171,
+      "zip_relpath": "archives/zips/engines/eclipsestable.zip",
+      "unpack_relpath": "archives/engines/eclipsestable",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "eclipsetotal_1.0",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/eclipsetotal_1.0.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "e762cfe8781c860cec9ebf274d3cab59586e0243da38b11d7cfa85fd3749e329",
+      "size_bytes": 13182058,
+      "zip_relpath": "archives/zips/engines/eclipsetotal_1.0.zip",
+      "unpack_relpath": "archives/engines/eclipsetotal_1.0",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "eclipseworlds_1.2.7",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/eclipseworlds_1.2.7.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "98863c0b73875d3d78f45976e89e977a76367f4a2dbfe7e1afca4d045484b38b",
+      "size_bytes": 43703174,
+      "zip_relpath": "archives/zips/engines/eclipseworlds_1.2.7.zip",
+      "unpack_relpath": "archives/engines/eclipseworlds_1.2.7",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "elysiumdiamond_3.2.0",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/elysiumdiamond_3.2.0.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "6244ac1f6af3fe8c709952f2c77ac3dfdb662057ea60ee9b3872642bb5306746",
+      "size_bytes": 19212934,
+      "zip_relpath": "archives/zips/engines/elysiumdiamond_3.2.0.zip",
+      "unpack_relpath": "archives/engines/elysiumdiamond_3.2.0",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "konfuze_classic",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/konfuze_classic.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "29b5125c346c51229de70929645ff7c54dbb1b6772887fb168049aea555e75fe",
+      "size_bytes": 975761,
+      "zip_relpath": "archives/zips/engines/konfuze_classic.zip",
+      "unpack_relpath": "archives/engines/konfuze_classic",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "ms303",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/ms303.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "8ee2909a94ebf8d1eea07632620a23268272d3a410c060baf4d18b02259cd9ce",
+      "size_bytes": 635853,
+      "zip_relpath": "archives/zips/engines/ms303.zip",
+      "unpack_relpath": "archives/engines/ms303",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "ms4dmba",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/ms4dmba.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "81a7b8ff6940e55f33aa7e94e831d318691ad079c65cf50207255014a047fa77",
+      "size_bytes": 764079,
+      "zip_relpath": "archives/zips/engines/ms4dmba.zip",
+      "unpack_relpath": "archives/engines/ms4dmba",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "playerworlds_1.4.2",
+      "category": "engine",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/playerworlds_1.4.2.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "cdcfc71df6f3dfa6d58b58addaa32e8065f50fb6bad8e686558996b9c471a703",
+      "size_bytes": 18597217,
+      "zip_relpath": "archives/zips/engines/playerworlds_1.4.2.zip",
+      "unpack_relpath": "archives/engines/playerworlds_1.4.2",
+      "license_note": "Third-party legacy MORPG engine archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "crystalshire_de",
+      "category": "game",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/crystalshire_de.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "d1d1fbb5fee6e335006445f80b38140a23a57b6e5ef3c1ade80a0417829fb2fd",
+      "size_bytes": 2168371,
+      "zip_relpath": "archives/zips/games/crystalshire_de.zip",
+      "unpack_relpath": "archives/games/crystalshire_de",
+      "license_note": "Third-party legacy community game archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "deloria",
+      "category": "game",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/deloria.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "92bbf1ebbc10dcae937c2a6d3023d16e0b3ab6b99c96bce1834f5e765dcdb48f",
+      "size_bytes": 7651881,
+      "zip_relpath": "archives/zips/games/deloria.zip",
+      "unpack_relpath": "archives/games/deloria",
+      "license_note": "Third-party legacy community game archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "eight_destinies",
+      "category": "game",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/eight_destinies.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "a258c342d83dae3b3c33a9b03a95fdadf5ba44529c70051ae91a6215830bcec2",
+      "size_bytes": 2916525,
+      "zip_relpath": "archives/zips/games/eight_destinies.zip",
+      "unpack_relpath": "archives/games/eight_destinies",
+      "license_note": "Third-party legacy community game archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "midgard_classic",
+      "category": "game",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/midgard_classic.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "86bc59827103e1c4608b579234937ddc1126ae68b36b3f1b56ec80d1ad4bf5b9",
+      "size_bytes": 4797876,
+      "zip_relpath": "archives/zips/games/midgard_classic.zip",
+      "unpack_relpath": "archives/games/midgard_classic",
+      "license_note": "Third-party legacy community game archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "robin.pokemon_origins",
+      "category": "game",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/robin.pokemon_origins.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "95a1df8c4b1fc52d45a66e3bb80362d52f9e3741556f2d0617a0d7783be754ed",
+      "size_bytes": 932419,
+      "zip_relpath": "archives/zips/games/robin.pokemon_origins.zip",
+      "unpack_relpath": "archives/games/robin.pokemon_origins",
+      "license_note": "Third-party legacy community game archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "skywyre_3",
+      "category": "game",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/skywyre_3.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "3b8175b9e6281c70301b8072c9afb2d1a61e2c93559984e7eee1903dc0a8de81",
+      "size_bytes": 31636397,
+      "zip_relpath": "archives/zips/games/skywyre_3.zip",
+      "unpack_relpath": "archives/games/skywyre_3",
+      "license_note": "Third-party legacy community game archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "spirea_reborn",
+      "category": "game",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/spirea_reborn.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "da949e8f4ecac878acdba66b1cc175ab3404f6d1c9980beb023c168ae4867008",
+      "size_bytes": 1579081,
+      "zip_relpath": "archives/zips/games/spirea_reborn.zip",
+      "unpack_relpath": "archives/games/spirea_reborn",
+      "license_note": "Third-party legacy community game archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "thronesofwar_5.0.4",
+      "category": "game",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/legacygamedev/archives/f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1/thronesofwar_5.0.4.zip",
+      "source_commit_sha": "f5b6413fd0c432c4a0b36b5252b8cd7f1d6b1be1",
+      "sha256": "b7610fbd4b20f0ae139dd8dcd48bea0f498c608d94f8ea23e3841c72e3eebb9c",
+      "size_bytes": 47022182,
+      "zip_relpath": "archives/zips/games/thronesofwar_5.0.4.zip",
+      "unpack_relpath": "archives/games/thronesofwar_5.0.4",
+      "license_note": "Third-party legacy community game archive from legacygamedev/archives (gitignored; local test corpus only)."
+    },
+    {
+      "name": "crystalshire_updated",
+      "category": "community",
+      "kind": "zip",
+      "url": "https://github.com/Crystalshire-Updated/Crystalshire-Updated/archive/refs/heads/main.zip",
+      "sha256": "9a97cc90add2cea157eae5ee1397af74a1c3e61325c237607f9d702b278e25dd",
+      "size_bytes": 40098020,
+      "zip_relpath": "archives/zips/community/crystalshire_updated.zip",
+      "unpack_relpath": "archives/community/crystalshire_updated",
+      "license_note": "Community Crystalshire-Updated repository archive (gitignored; local test corpus only; see upstream LICENSE).",
+      "source_commit_sha": "3f0f91f451b0a79513baac0386a233d69a94a6c7"
+    },
+    {
+      "name": "eclipse_the_final_frontier",
+      "category": "community",
+      "kind": "zip",
+      "url": "https://github.com/romadebrian/Eclipse-The-Final-Frontier/archive/refs/heads/master.zip",
+      "sha256": "0b435762c65f38d9083f3a4a52bebc84a14a154cf2066a608975ee168ab1bb34",
+      "size_bytes": 56803141,
+      "zip_relpath": "archives/zips/community/eclipse_the_final_frontier.zip",
+      "unpack_relpath": "archives/community/eclipse_the_final_frontier",
+      "license_note": "Community Eclipse - The Final Frontier repository archive (gitignored; local test corpus only).",
+      "source_commit_sha": "be3f87df51cc51a6b29de5172f1e2add120366ac"
+    },
+    {
+      "name": "eclipseorigins_4.3.4_release",
+      "category": "community",
+      "kind": "zip",
+      "url": "https://raw.githubusercontent.com/EclipseEngine/Eclipse-Origins/26079befbbb2ed9dbc49dd4f6113802a90ef6123/Releases/Eclipse%20Origins%204.3.4.zip",
+      "sha256": "b4ba5e9c6fe11ceb9e11e6740fee2aca9c7b921e5a94048c6b799c29f68b8c61",
+      "size_bytes": 15834766,
+      "zip_relpath": "archives/zips/community/eclipseorigins_4.3.4_release.zip",
+      "unpack_relpath": "archives/community/eclipseorigins_4.3.4_release",
+      "license_note": "Eclipse Origins 4.3.4 release package from EclipseEngine/Eclipse-Origins (gitignored; local test corpus only).",
+      "source_commit_sha": "26079befbbb2ed9dbc49dd4f6113802a90ef6123"
+    },
+    {
+      "name": "xtremeworlds_1.9.7_source",
+      "category": "community",
+      "kind": "zip",
+      "url": "https://archive.org/download/xtremeworldsbuilds/XtremeWorlds-1.9.7-source.zip",
+      "sha256": "15c24fcbdf7fbbc05450ebc6d0aa0e3e35253df8d7655cff64a58e466b4f0a3e",
+      "size_bytes": 42693196,
+      "zip_relpath": "archives/zips/community/xtremeworlds_1.9.7_source.zip",
+      "unpack_relpath": "archives/community/xtremeworlds_1.9.7_source",
+      "license_note": "XtremeWorlds 1.9.7 source & asset archive from Internet Archive xtremeworldsbuilds (gitignored; local test corpus only)."
+    },
+    {
+      "name": "intersect-reference-assets",
+      "category": "reference",
+      "kind": "files",
+      "url": "https://github.com/AscensionGameDev/Intersect-Assets",
+      "source_commit_sha": "7653835384e682819717a56405f4687845ed8d2f",
+      "sha256": "86f898d86594fc88e684e545500f08930b1be130fa523c44ccf7701d575f47e6",
+      "size_bytes": 958766,
+      "target_relpath": "archives/intersect-reference-assets",
+      "files": [
+        {
+          "relpath": "README.md",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/307d424bf50fdb45a306462d5f9c071b39d2f942/README.md",
+          "sha256": "eeedd0d9f14338ef988b8743648b4a3a74715744ed847edc056d20f0ffc089ee",
+          "size_bytes": 9720
+        },
+        {
+          "relpath": "resources/animations/Blood.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/animations/Blood.png",
+          "sha256": "c49fde158841aa211b356a4499f5e05548ffed8f851abde221b367a2045f6a7e",
+          "size_bytes": 3621
+        },
+        {
+          "relpath": "resources/animations/Bonetoss.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/animations/Bonetoss.png",
+          "sha256": "af1302cf3ddcfe0fc7d5fe83752f5c935d53f74daed65a58ec526d84dffb0357",
+          "size_bytes": 546
+        },
+        {
+          "relpath": "resources/credits.json",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/credits.json",
+          "sha256": "f1b0a17a77d9b7dcdca1ce41948570c44ccd89fee1bcaaf8c01527612e6ff30d",
+          "size_bytes": 17099
+        },
+        {
+          "relpath": "resources/entities/Base_Female.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/entities/Base_Female.png",
+          "sha256": "0b7fe354db8bfbe59c85886dedf15bc3a126fe5a48606cec33ddf2d71d691bd6",
+          "size_bytes": 2845
+        },
+        {
+          "relpath": "resources/entities/Base_Female_001.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/entities/Base_Female_001.png",
+          "sha256": "afcce89be3cdb8eb6a049c402a4a53a34ffd5c0d90573fe0e1effb5a005ff7f5",
+          "size_bytes": 6330
+        },
+        {
+          "relpath": "resources/entities/Base_Female_002.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/entities/Base_Female_002.png",
+          "sha256": "59728615542c828f9902fd6d55fe064d020a387400eece5ded230676c1ccfcb3",
+          "size_bytes": 6574
+        },
+        {
+          "relpath": "resources/faces/base.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/faces/base.png",
+          "sha256": "ac8d357bb7ae76bed6de0cb47176e9090e84656a20ad28ef2d4f5edbd6570bc3",
+          "size_bytes": 719
+        },
+        {
+          "relpath": "resources/faces/base_f.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/faces/base_f.png",
+          "sha256": "3b88c6ddd197d996b6509ed5c30295dea8c78446b2ee39fd87123b55a662a999",
+          "size_bytes": 732
+        },
+        {
+          "relpath": "resources/items/Arrow_01.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/items/Arrow_01.png",
+          "sha256": "e1c2af16874f2033fca0143863a47f8134cc79839f3d4ddec8155df7744031a5",
+          "size_bytes": 309
+        },
+        {
+          "relpath": "resources/items/Axe_01.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/items/Axe_01.png",
+          "sha256": "e1279fa202ffc7cbab05ac1cbb8b063a00a84329aa1f9628bf95485a40a53747",
+          "size_bytes": 341
+        },
+        {
+          "relpath": "resources/items/Axe_02.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/items/Axe_02.png",
+          "sha256": "a80ebe8c157625b5af6a78e8953bb5b8993da787f7216dd1bf4e040a9b69fb95",
+          "size_bytes": 322
+        },
+        {
+          "relpath": "resources/music/Winding-Down_Looping.ogg",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/music/Winding-Down_Looping.ogg",
+          "sha256": "5ec40756e4eed0442f1f77016a69d68f894adccace3142d21188404ed87ae67d",
+          "size_bytes": 310257
+        },
+        {
+          "relpath": "resources/paperdolls/Armor_1 Black.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/paperdolls/Armor_1%20Black.png",
+          "sha256": "b8ac00101aa9cae602f6549c1bc18145bc9125f294104512929ab43df1efc7c5",
+          "size_bytes": 935
+        },
+        {
+          "relpath": "resources/paperdolls/Armor_1 Blue.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/paperdolls/Armor_1%20Blue.png",
+          "sha256": "5611d7569525ad9c1eca297491f8f5ad4b81498f8177d1d1398cbf054cecf481",
+          "size_bytes": 958
+        },
+        {
+          "relpath": "resources/paperdolls/Armor_1 Brown.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/paperdolls/Armor_1%20Brown.png",
+          "sha256": "8df99f882b2b37d6381ffd71f20c333f72bb869448727335861bdd5972437d15",
+          "size_bytes": 935
+        },
+        {
+          "relpath": "resources/resources/1_Cactus Stump.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/resources/1_Cactus%20Stump.png",
+          "sha256": "be37520b66184737cdfc778ab81b49909a418a53a2179fba84daf0fed3c498bd",
+          "size_bytes": 321
+        },
+        {
+          "relpath": "resources/resources/1_Cactus.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/resources/1_Cactus.png",
+          "sha256": "bb9bc2d7d2f438c583e33b03cab5ff82314d869b95a6978a3502ddba9009358b",
+          "size_bytes": 451
+        },
+        {
+          "relpath": "resources/sounds/octave-tap-resonant.wav",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/sounds/octave-tap-resonant.wav",
+          "sha256": "6e5ba0ff02bcb500af933eeb64901a68c37143492571be4d0c04416cb8a0815d",
+          "size_bytes": 1784
+        },
+        {
+          "relpath": "resources/sounds/octave-tap-warm.wav",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/sounds/octave-tap-warm.wav",
+          "sha256": "21b17229ea8c320e45dd2adb136b8c3570c005f9eafac944e4d116cd855aee36",
+          "size_bytes": 2010
+        },
+        {
+          "relpath": "resources/spells/Dash.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/spells/Dash.png",
+          "sha256": "d36a23771e01c00b0e33335b0c9aa617f890cf3c5e54bd7c7b09661031b27033",
+          "size_bytes": 342
+        },
+        {
+          "relpath": "resources/spells/Earth_01.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/spells/Earth_01.png",
+          "sha256": "3dafb22b87d5ba521cfdc6ba5a2d4c12d3014f4246ae107121312494e3051cee",
+          "size_bytes": 347
+        },
+        {
+          "relpath": "resources/tilesets/Autotiles_Ground.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/tilesets/Autotiles_Ground.png",
+          "sha256": "e2552c03382120b03d2b886f5bffdf2b3d010be4e5277ec7928d7232af554e98",
+          "size_bytes": 51007
+        },
+        {
+          "relpath": "resources/tilesets/Autotiles_Houses.png",
+          "url": "https://raw.githubusercontent.com/AscensionGameDev/Intersect-Assets/7653835384e682819717a56405f4687845ed8d2f/resources/tilesets/Autotiles_Houses.png",
+          "sha256": "586b55a859f685e1287210a62efb896df11cfd09d53717bee56b92d6ac958f08",
+          "size_bytes": 540261
+        }
+      ],
+      "license_note": "Official Ascension Game Dev Intersect Asset Pack (free for personal & commercial use; see resources/credits.json; gitignored)."
+    },
+    {
+      "name": "upstream-intersect",
+      "category": "reference",
+      "kind": "git",
+      "url": "https://github.com/AscensionGameDev/Intersect-Engine.git",
+      "branch": "main",
+      "commit_sha": "6c9d8853309d54f2ab80b01e00e666a7e0d1e3d1",
+      "sha256": "6c9d8853309d54f2ab80b01e00e666a7e0d1e3d1",
+      "size_bytes": null,
+      "target_relpath": "upstream/intersect",
+      "license_note": "MIT License \u2014 Ascension Game Dev Intersect Engine upstream C# source (gitignored; read-only schema reference)."
+    },
+    {
+      "name": "upstream-legacy-reference",
+      "category": "reference",
+      "kind": "git",
+      "url": "https://github.com/legacygamedev/reference.git",
+      "branch": "master",
+      "commit_sha": "584e2ed0d90a504a4b6b285917f31baf2e794cd3",
+      "sha256": "584e2ed0d90a504a4b6b285917f31baf2e794cd3",
+      "size_bytes": null,
+      "target_relpath": "upstream/legacy-reference",
+      "license_note": "Third-party legacy VB6 reference source archive from legacygamedev/reference (gitignored; read-only format reference)."
+    }
+  ]
+}
