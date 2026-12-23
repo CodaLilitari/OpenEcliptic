@@ -1,0 +1,28 @@
+name: Release
+
+# Whenever somebody publishes a release, this builds the Windows program and adds it there
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write  # To add the file
+
+jobs:
+  windows-program:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false  # Only the last step may write
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install . pyinstaller==6.22.3
+      - run: python packaging/build_windows.py
+      - run: gh release upload "$TAG" dist/OpenEcliptic-*-windows.zip
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}

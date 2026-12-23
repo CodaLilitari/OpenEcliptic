@@ -1,0 +1,42 @@
+What comes with the Windows version of OpenEcliptic
+===================================================
+
+These programs and files belong to their authors and keep their own licenses.
+They are included unchanged, and OpenEcliptic's license does not cover them.
+
+FluidSynth 2.6.4, by Peter Hanappe and others
+    Plays the MIDI music of old games.
+    GNU Lesser General Public License 2.1, see _internal\music\LICENSE-FluidSynth.txt
+    Source: https://github.com/FluidSynth/fluidsynth/tree/v2.6.4
+
+libsndfile, by Erik de Castro Lopo and others (sndfile.dll, as it comes with FluidSynth)
+    Reads and writes sound files.
+    GNU Lesser General Public License 2.1, the same text as above
+    Source: https://github.com/libsndfile/libsndfile
+    It contains FLAC, Ogg, Vorbis and Opus (BSD licenses), LAME and mpg123 (LGPL).
+
+SDL 3, by Sam Lantinga and others (SDL3.dll, as it comes with FluidSynth)
+    zlib License, https://github.com/libsdl-org/SDL/blob/main/LICENSE.txt
+
+GeneralUser GS 2.0.3, by S. Christian Collins
+    The instruments for the MIDI music.
+    See _internal\music\LICENSE-GeneralUser-GS.txt
+    https://www.schristiancollins.com/generaluser
+
+Python, by the Python Software Foundation
+    PSF License, https://docs.python.org/3/license.html
+
+Tcl/Tk, by the Regents of the University of California, Sun Microsystems and others
+    BSD-style license, https://www.tcl-lang.org/software/tcltk/license.html
+
+Pillow, by Jeffrey A. Clark and contributors, and the Python Imaging Library
+    MIT-CMU License, https://github.com/python-pillow/Pillow/blob/main/LICENSE
+
+PyInstaller, by its contributors (the part that starts the program)
+    GPL 2 with an exception that allows programs under any license,
+    https://github.com/pyinstaller/pyinstaller/blob/develop/COPYING.txt
+
+
+The Intersect Engine is not included. If you press "Play it", OpenEcliptic
+downloads the official package from its makers, Ascension Game Dev:
+https://github.com/AscensionGameDev/Intersect-Engine

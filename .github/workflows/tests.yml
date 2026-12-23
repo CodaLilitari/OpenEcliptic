@@ -28,3 +28,18 @@ jobs:
       # Without Tk or a screen, the tests of the window would be skipped, and nobody would notice
       - run: ${{ matrix.screen }} python -c "import tkinter; tkinter.Tk()"
       - run: ${{ matrix.screen }} python -m unittest discover -s tests
+
+  windows-program:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install . pyinstaller==6.22.3
+      - run: python packaging/build_windows.py
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/OpenEcliptic-*-windows.zip
+          archive: false
+          if-no-files-found: error
