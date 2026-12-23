@@ -4,7 +4,8 @@ State on 23 December 2026, for whoever continues: Andrei, Coda, Vespera, Red.
 
 ## Where things are
 
-- **0.2.0** is released: it is on `main`, tagged `v0.2.0`, and has a release page on GitHub. The branch `review/faithful-conversion` is merged and no longer needed.
+- **0.2.0** is on `main`. The branch `review/faithful-conversion` is merged and no longer needed.
+- The release page and its tag `v0.2.0` have to be made by a person, under Releases on GitHub. Claude's workspace may push commits, but neither tags nor releases.
 - With the first change after the release, set the version to `0.3.0.dev0` in `src/openecliptic/__init__.py`, the only place that holds it. Every report names the version that made it, and a changed converter should not call itself 0.2.0.
 - [CHANGELOG.md](CHANGELOG.md) says what changed, [docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md) what was wrong and how it was checked, [docs/CONVERSION_RULES.md](docs/CONVERSION_RULES.md) how each rule is converted.
 
