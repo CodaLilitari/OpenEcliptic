@@ -25,6 +25,9 @@ dev = [
 [project.scripts]
 openecliptic = "openecliptic.cli:main"
 
+[project.gui-scripts]
+openecliptic-gui = "openecliptic.gui.app:start"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

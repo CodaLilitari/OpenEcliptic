@@ -266,6 +266,25 @@ def _cmd_verify_db(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_gui(args: argparse.Namespace) -> int:
+    try:
+        import tkinter
+    except ImportError:
+        print(
+            "Error: the window needs Tk, which this Python comes without. On Debian and Ubuntu, "
+            "`sudo apt install python3-tk` adds it.",
+            file=sys.stderr,
+        )
+        return 2
+    from openecliptic.gui.app import main as open_window
+
+    try:
+        return open_window(args.legacy_dir)
+    except tkinter.TclError as exc:
+        print(f"Error: the window could not be opened: {exc}", file=sys.stderr)
+        return 2
+
+
 _FAMILY_HELP = (
     "Name the engine instead of detecting it, for example eclipse_origins_3.0. "
     "A wrong name lists all of them."
@@ -279,6 +298,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"OpenEcliptic {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_gui = sub.add_parser("gui", help="Open a window instead. Shows the old maps, and needs no other options.")
+    p_gui.add_argument("legacy_dir", nargs="?", default=None, help="Old game to open right away.")
+    p_gui.set_defaults(func=_cmd_gui)
 
     p_inspect = sub.add_parser("inspect", help="Auto-detect and inspect a legacy MORPG directory.")
     p_inspect.add_argument("legacy_dir", help="Path to the legacy engine/game directory.")

@@ -15,11 +15,16 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.13"]
+        include:
+          - os: ubuntu-latest
+            screen: xvfb-run -a
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e .
-      - run: python -m unittest discover -s tests
+      # Without Tk or a screen, the tests of the window would be skipped, and nobody would notice
+      - run: ${{ matrix.screen }} python -c "import tkinter; tkinter.Tk()"
+      - run: ${{ matrix.screen }} python -m unittest discover -s tests
