@@ -7,6 +7,8 @@
 - **Family B:** Total Eclipse 1.0 (`eclipsetotal_1.0`), Eclipse Evolution 1.0 & **2.7** (`eclipseevolution_1.0`, `eclipseevolution_2.7`), **Eclipse Stable** (`eclipsestable`)
 - **Family C:** **Eclipse Origins 2.0 / 2.3 / 3.0 / 4.2.2 / 4.3.2** (`eclipseorigins_*`), **Crystalshire DE** (`crystalshire_de`), **Eclipse Worlds 1.2.7** (`eclipseworlds_1.2.7`) (plus ancestor note on `ms4dmba`)
 
+> **File layouts only.** What the servers *do* with these fields (damage, health, loot odds, level curves, respawn places) is in [CONVERSION_RULES.md](CONVERSION_RULES.md).
+
 > **Closed-Source Note:** `playerworlds_1.4.2` (Kaelian Software) and `eclipsetotal_1.0` (Marsh/Baron) were distributed as compiled VB6 executables without `.bas` source code. Their exact `.ini`, script, audio, and documentation files in `upstream/legacy-reference/` were audited directly, and their binary lineage is anchored to their immediate open-source parent/successor (`ms303` and `eclipseevolution_1.0`, respectively) with deterministic `.dat` fingerprinting rules in Sections 3.2, 4.1, and 7.
 
 ---
@@ -183,7 +185,7 @@ Saved via whole-UDT `Put #f, , Map(MapNum)` (**fixed 2,925 bytes**; legacy `OldM
 | `24` | 1 | `Byte` | `Moral` | `0=None, 1=Safe` |
 | `25` | 8 | `Integer[4]` | `Up, Down, Left, Right` | Neighbor map IDs (2B each) |
 | `33` | 1 | `Byte` | `Music` | Track number → `music<N>.mid` |
-| `34` | 2 | `Integer` | `BootMap` | Respawn/boot map ID |
+| `34` | 2 | `Integer` | `BootMap` | Where players who left the game on this map come back (`LeftGame`). Not used on death |
 | `36` | 1 | `Byte` | `BootX` | |
 | `37` | 1 | `Byte` | `BootY` | |
 | `38` | 1 | `Byte` | `Shop` | Map-level shop ID |
@@ -198,7 +200,7 @@ Saved via whole-UDT `Put #f, , Map(MapNum)` (**fixed 2,925 bytes**; legacy `OldM
 All non-map entities are stored in root INI files (1-based except `classes.ini` which is **0-based**):
 - **`classes.ini`**: `[INIT] MaxClasses=<N>` (inclusive upper bound, so `0..MaxClasses`), `[CLASS0]..[CLASS<N>]` with `Name, Sprite, STR, DEF, SPEED, MAGI`.
 - **`items.ini`**: `[ITEM1]..[ITEM255]` with `Name, Pic, Type, Data1, Data2, Data3`.
-- **`npcs.ini`**: `[NPC1]..[NPC255]` with `Name, AttackSay, Sprite, SpawnSecs, Behavior, Range, DropChance, DropItem, DropItemValue, STR, DEF, SPEED, MAGI`.
+- **`npcs.ini`**: `[NPC1]..[NPC255]` with `Name, AttackSay, Sprite, SpawnSecs, Behavior, Range, DropChance, DropItem, DropItemValue, STR, DEF, SPEED, MAGI`. `DropChance=N` means one in N, and 0 means always (`Int(Rnd * DropChance) + 1 = 1`). Health and experience are not in the file: the server uses `STR * DEF` and twice that.
 - **`shops.ini`**: `[SHOP1]..[SHOP255]` with `Name, JoinSay, LeaveSay, FixesItems, GiveItem1..8, GiveValue1..8, GetItem1..8, GetValue1..8`.
 - **`spells.ini`**: `[SPELL1]..[SPELL255]` with `Name, ClassReq, Type, Data1, Data2, Data3` (note: `LevelReq` is in `SpellRec` but omitted by `SaveSpell`/`LoadSpells` in stock MS 3.0.3!).
 - **`accounts\<Login>.ini`**: `[GENERAL]` (`Login, Password`), `[CHAR1..3]` (`Name, Class, Sex, Sprite, Level, Exp, Access, PK, Guild, HP, MP, SP, STR, DEF, SPEED, MAGI, POINTS, ArmorSlot, WeaponSlot, HelmetSlot, ShieldSlot, Map, X, Y, Dir, InvItemNum1..50, InvItemVal1..50, InvItemDur1..50, Spell1..20`).
@@ -240,7 +242,8 @@ PlayerWorlds 1.4.2 (Kaelian Software, 2003–2004) is a **closed-source derivati
    - **INI entity files preserved** (`READ ME FIRST.txt`: *"import all of your .ini files (except for MOTD.ini)... account .ini files, Main.as, and map files"*).
    - **Tileset geometry:** Still **7 columns**, expanded from `7 × 255` to **`7 × 1000`** (`v1.2 #017`); graphics moved under client `GFX\` folder (`v1.3 #007` mentions `GFX` folder for spell GFX).
    - **Item & NPC pic caps:** Expanded from `255` to `1000` (`v1.3 #002–003`); max map items expanded from `20` to `255` (`v1.3 #003`).
-   - **Added Tile Types:** Damage, Heal (full recover), Warp2 (plays warp sound), Sign (`v1.3`), Scripted (`v1.4`), non-respawning map flag (`v1.2 #011`).
+   - **Added Tile Types** (numbers read from the tile checks in the compiled 1.4.2 server): `7` = damage (`Data1` HP, unless the armor in `Data2` is worn), `8` = heal (full recover), `10` = Warp2 (plays the warp sound), `11` = sign (stops players, `Data1` = number in `signs.ini`: `[SIGN1] Header, Line1..3`). `9` is the editor's "Set Sprite", which the server never tests for. Also a non-respawning map flag (`v1.2 #011`).
+   - **Midgard Classic** has `7` = heal and `8` = kill instead.
    - **Added Shop/Item/Spell Fields:** Shops support 2-items-for-1 trades (`v1.4 #002`); items have Level requirement (`v1.4 #024`); spells have MP Used & Min MAGI (`v1.4 #025–026`).
    - **Banlist:** Converted to Microsoft Access `.mdb` database in v1.4 (`v1.4 #003`).
    - **Audio (`client\SFX\sounds explanation.txt` & `Data.ini`):**
@@ -359,7 +362,7 @@ Source: `eclipseevolution_2.7/Server/Source/modConstants.bas`, `modTypes.bas`, `
 | `7` | `HEAL` | — (full heal) | — |
 | `8` | `KILL` | — (instant kill) | — |
 | `9` | `SHOP` | `Data1=ShopNum` | — |
-| `10` | `CBLOCK` | `Data1..3=AllowedClass1..3` | — |
+| `10` | `CBLOCK` | `Data1..3=AllowedClass1..3` (0-based class numbers) | — |
 | `11` | `ARENA` | `Data1=RespawnMap`, `Data2=X`, `Data3=Y` | — |
 | `12` | `SOUND` | — | `String1=SoundFileName` |
 | `13` | `SPRITE_CHANGE` | `Data1=SpriteID`, `Data2=ItemID`, `Data3=Price` | — |
@@ -367,7 +370,7 @@ Source: `eclipseevolution_2.7/Server/Source/modConstants.bas`, `modTypes.bas`, `
 | `15` | `DOOR` | — | — |
 | `16` | `NOTICE` | — | `String1=Title`, `String2=Text`, `String3=SoundFile` |
 | `17` | `CHEST` | — | — |
-| `18` | `CLASS_CHANGE` | `Data1=NewClass`, `Data2=RequiredClass` | — |
+| `18` | `CLASS_CHANGE` | `Data1=NewClass`, `Data2=RequiredClass` (0-based, `-1` = any) | — |
 | `19` | `SCRIPTED` | `Data1=ScriptCaseNum` | — |
 | `20` | *(commented: `NPC_SPAWN`)* | unused | — |
 | `21` | `HOUSE` | `Data1=Price`, `Data2=ItemID` | `String1=HouseOwner` |
@@ -380,10 +383,13 @@ Source: `eclipseevolution_2.7/Server/Source/modConstants.bas`, `modTypes.bas`, `
 | `28` | `ROOF` | — | `String1=RoofGroupId` |
 | `29` | `ROOFBLOCK` | — | `String1=RoofGroupId` |
 | `30` | `ONCLICK` | `Data1=ScriptCaseNum` | — |
-| `31` | `LOWER_STAT` | — | — |
+| `31` | `LOWER_STAT` | `Data1..3` = HP, MP, SP to take away | `String1=Message` |
+
+Eight Destinies has `20` = `NPC_SPAWN` (`Data1` = NPC, `Data2` = how many, `Data3` = radius) and `21` = `ARROWPASS`, which stops players and lets arrows through.
 
 **Item Types (`ITEM_TYPE_*`):**
 `0=NONE`, `1=WEAPON`, `2=TWO_HAND`, `3=ARMOR`, `4=HELMET`, `5=SHIELD`, `6=LEGS`, `7=RING`, `8=NECKLACE`, `9=POTIONADDHP`, `10=POTIONADDMP`, `11=POTIONADDSP`, `12=POTIONSUBHP`, `13=POTIONSUBMP`, `14=POTIONSUBSP`, `15=KEY`, `16=CURRENCY`, `17=SPELL`, `18=SCRIPTED`.
+**Before 2.5** (Total Eclipse, Evolution 1.0 and 2.4) there is no `TWO_HAND`, so every number from `2` on is one lower. Items of 2.4 and of the 2.5 beta are both 250 bytes long, so the file size does not tell them apart.
 
 **NPC Behaviors (`NPC_BEHAVIOR_*`):**
 `0=ATTACKONSIGHT`, `1=ATTACKWHENATTACKED`, `2=FRIENDLY`, `3=SHOPKEEPER`, `4=GUARD`, `5=SCRIPTED`.
@@ -481,7 +487,7 @@ Verified from `eclipseevolution_2.7/Client/Source/modDirectX.bas`, `modGameLogic
 - **Items & Paperdoll (`Items.bmp` — DUAL-MODE TRAP!):**
   - Ground/inventory icon: **6-column grid** of `32×32` tiles (`Top = (Pic \ 6) * 32`, `Left = (Pic Mod 6) * 32`).
   - When `PaperDoll = 1` in `Data.ini`: **`Items.bmp` is ALSO blitted directly as the paperdoll overlay sheet** using `Top = Item.Pic * 64 (+ 32 for lower half)` and `Left = (Dir * 3 + Anim) * 32`! (Equipped items draw in Z-order: behind body when `DIR_UP`, in front otherwise.)
-- **Spells (`Spells.bmp` / `BigSpells.bmp`):** 1 spell per row (`Top = SpellAnim * 32`, frames horizontally `Left = Frame * 32`).
+- **Spells (`Spells.bmp` / `BigSpells.bmp`):** 1 spell per row (`Top = SpellAnim * 32`, frames horizontally `Left = Frame * 32`). `BigSpells.bmp`, for spells with `Big = 1`, has pictures of 96x96. Twelve frames, `SpellTime` milliseconds for each, `SpellDone` repeats. With 0 repeats nothing is shown (`modDirectX.bas` `BltSpell`).
 - **Audio:** Uses `VBMP.VBMPlayer` OCX (DirectShow/MCI wrapper supporting `.mid`, `.mp3`, `.wav`, `.ogg`, `.wma` and `http://` streams):
   - `Client\Music\<Map.music>` (BGM)
   - `Client\SFX\<Sound>` (SFX)
@@ -536,6 +542,8 @@ Source: `eclipseorigins_2.0/server/src/modConstants.bas`, `modEnumerations.bas`,
 - **Item Types (`ITEM_TYPE_*`):** `0=NONE, 1=WEAPON, 2=ARMOR, 3=HELMET, 4=SHIELD, 5=CONSUME, 6=KEY, 7=CURRENCY, 8=SPELL` (`Data1=SpellNum` for Spell, `Data2=Damage/Defense` for Weapon/Armor).
 - **NPC Behaviors (`NPC_BEHAVIOUR_*`):** `0=ATTACKONSIGHT, 1=ATTACKWHENATTACKED, 2=FRIENDLY, 3=SHOPKEEPER, 4=GUARD`.
 - **Spell Types (`SPELL_TYPE_*`):** `0=DAMAGEHP, 1=DAMAGEMP, 2=HEALHP, 3=HEALMP, 4=WARP`.
+- **Units:** `CastTime`, `CDTime`, `Duration`, `Interval`, `StunDuration` and a resource's `RespawnTime` are in seconds. A weapon's `Speed` is in milliseconds, and its `Data3` is the tool number (1 hatchet, 2 fishing rod, 3 pickaxe).
+- **`DropChance`:** one in N, as in Mirage. Origins 4 rolls its ten `DropChances` as percentages and no longer reads the single drop. Crystalshire, Skywyre and Eclipse Worlds store a fraction from 0 to 1.
 
 #### Binary File Schemas (`eclipseorigins_2.0/server/src/modDatabase.bas`)
 
@@ -604,7 +612,7 @@ Source: `eclipseorigins_2.0/server/src/modConstants.bas`, `modEnumerations.bas`,
 
 1. **Map Header expands from 89B → 165B:**
    - Adds `BGS As String * 40` immediately after `Music*40` (at offset `60..99`).
-   - Adds 9 `Long`s (36 bytes) immediately after `BootY` (before `MaxX`): `Weather, WeatherIntensity, Fog, FogSpeed, FogOpacity, Red, Green, Blue, Alpha`.
+   - Adds 9 `Long`s (36 bytes) immediately after `BootY` (before `MaxX`): `Weather, WeatherIntensity, Fog, FogSpeed, FogOpacity, Red, Green, Blue, Alpha`. Despite its name, `FogOpacity` is how *transparent* the fog is (`255 - FogOpacity` is drawn). Only Eclipse Worlds stores the opacity itself.
 2. **`TileRec` expands from 74B → 81B minimum (VARIABLE-LENGTH!):**
    - Adds `Autotile(1 To 5) As Byte` (5B) immediately after `Layer(1..5)`.
    - Adds **`Data4 As String`** (variable-length `uint16 len + bytes`, 2B when empty) between `Data3` and `DirBlock`!
@@ -616,7 +624,7 @@ Source: `eclipseorigins_2.0/server/src/modConstants.bas`, `modEnumerations.bas`,
    Next
    ```
    - Empty 15×12 map (with all `Data4=""`) = `165 + 180*81 + 240` = **14,985 bytes**.
-4. **New Tile Type:** `TILE_TYPE_SOUND = 15` (`Data4` stores sound filename!).
+4. **New Tile Type:** `TILE_TYPE_SOUND = 15` (`Data4` stores sound filename!). The Final Frontier, a fork of 3.0, adds `TILE_TYPE_PLAYERSPAWN = 16`: clicking it from beside makes it the player's own respawn place.
 5. **Autotile Enum Values (`Autotile(layer)`):** `0=NONE`, `1=NORMAL` (RMXP 2×3), `2=FAKE` (animated normal), `3=ANIM` (3-frame animated), `4=CLIFF`, `5=WATERFALL`.
 6. **Renderer & Audio Upgrade:** DirectX 8 (`modDirectDraw7.bas` renamed internally to DX8 textures), **`GFX_EXT = ".png"`** with native PNG alpha, **FMOD** (`fmod.dll`: `FMUSIC_LoadSong` for `.mid`, `FSOUND_Stream_Open` for `.mp3/.ogg/.wav`).
 7. **Items, NPCs, Shops, Spells, Resources, Animations:** **100% byte-identical** to EO 2.0/2.3!
@@ -689,7 +697,7 @@ Source: `eclipseworlds_1.2.7/Server/src/modConstants.bas`, `modEnumerations.bas`
    - **`MapLayer`:** `1=Ground, 2=Mask, 3=Cover, 4=Fringe, 5=Roof` (5 layers).
    - **`Stats`:** `1=Strength, 2=Endurance, 3=Intelligence, 4=Agility, 5=Spirit`.
    - **`Equipment` (8 slots):** `1=Weapon, 2=Body, 3=Head, 4=Shield, 5=Hands, 6=Feet, 7=Ring, 8=Neck`.
-   - **`TILE_TYPE_*` (Key/KeyOpen/Door REMOVED!):** `0=WALKABLE, 1=BLOCKED, 2=WARP, 3=ITEM, 4=NPCAVOID, 5=RESOURCE, 6=NPCSPAWN, 7=SHOP, 8=BANK, 9=HEAL, 10=TRAP, 11=SLIDE, 12=CHECKPOINT, 13=SOUND`.
+   - **`TILE_TYPE_*` (Key/KeyOpen/Door REMOVED!):** `0=WALKABLE, 1=BLOCKED, 2=WARP, 3=ITEM, 4=NPCAVOID, 5=RESOURCE, 6=NPCSPAWN, 7=SHOP, 8=BANK, 9=HEAL, 10=TRAP, 11=SLIDE, 12=CHECKPOINT, 13=SOUND`. A checkpoint saves the place in `Data1..3` (map, X, Y).
    - **`ITEM_TYPE_*`:** `0=NONE, 1=EQUIPMENT` (slot stored in `Item.EquipSlot`!), `2=CONSUME, 3=TITLE, 4=SPELL, 5=TELEPORT, 6=RESETSTATS, 7=AUTOLIFE, 8=SPRITE, 9=RECIPE`.
    - **`NPC_BEHAVIOR_*`:** `0=ATTACKONSIGHT, 1=ATTACKWHENATTACKED, 2=GUARD, 3=QUEST`.
    - **`SPELL_TYPE_*`:** `0..4` same as EO 2.0, plus `5=RECALL, 6=WARPTOTARGET`.

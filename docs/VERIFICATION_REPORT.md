@@ -1,4 +1,103 @@
-# OpenEcliptic Independent Verification Report
+# OpenEcliptic verification report
+
+This file has two parts. The first is the review for 0.2.0, which asked whether a converted game *plays* like the original. The second is the report of 0.1.0, unchanged, which covers the file formats.
+
+---
+
+# Review for 0.2.0 (23 December 2026)
+
+0.1.0 was checked for its file format, and that part held up: the real Intersect server loads all 27 converted archives. Nobody had checked what the numbers *mean*, though. Most of the rules that make a game are in the code of the old servers and not in their files, so games came out with wrong loot, wrong health, open walls and missing stories. This review compared every rule with the VB6 source and then played converted games in the real engine.
+
+## How it was checked
+
+| Check | Result |
+| --- | --- |
+| Rules compared with the VB6 source in `upstream/legacy-reference/` | Listed with their routines in [CONVERSION_RULES.md](CONVERSION_RULES.md) |
+| Damage formulas run through Intersect's own formula library, next to a simulation of the VB6 rule | 34 cases, no difference |
+| All 27 archives converted, then started in the unmodified Intersect server `v0.8.0-beta.583` (`scripts/boot_test.py`) | 27 of 27 convert, pass `verify-db` and start without an error. The MIDI music of three of them (230 tracks) was recorded too |
+| A test game with every kind of special tile, played in the real client | Doors and keys, floor switches, class gates, signs, traps, healing, shops (buying and selling), change of looks and class, slides, split maps and their seams, one-way borders, boot points, checkpoints, combat to the exact damage, experience, loss of experience, regeneration, requirements: all as intended |
+| The tutorial of Eclipse Origins 3.0, played in the real client | Opening scene, jailbreak, town, forest, monsters and cutting a tree work |
+| The sound of the real client, recorded and compared with the files of the game | Music of the menu, the jail and the forest, the wizard's arrival, hits, a monster's attacks and equipment: each at its moment and complete, 95 to 100 percent alike |
+| Every field the parsers read, traced through the conversion of the whole corpus | Each one is used, reported or known to do nothing in the original |
+| Damaged copies of all 27 games: files emptied, cut off, too long, full of noise (`scripts/damage_test.py`) | 376 conversions, no crash and no broken database |
+| Faults planted in the converter one at a time | 50 of 50 are caught by the tests |
+| Test suite | 188 tests pass on Python 3.10 and 3.13. Without the archives, 159 run and 29 are skipped |
+
+`verify-db` was rewritten along the way. It now finds what would crash the server later (event branches that lead nowhere), positions outside a map, borders that do not fit together, and numbers that the Intersect editor refuses to open. The databases of 0.1.0 fail it for `ms303`, `eclipse_the_final_frontier`, `eclipseorigins_2.0`, `eclipseorigins_3.0` and `eight_destinies`.
+
+## What was wrong in 0.1.0
+
+| Area | 0.1.0 | Now |
+| --- | --- | --- |
+| Loot | "1 in 2" from Eclipse Origins became 2 percent, a half from Crystalshire 0.5 percent, and "always" (0) became never | The original odds |
+| Monsters | Health and experience made up for Mirage games | The server's own formulas |
+| Spells | Effects of Elysium and Eclipse (`Spells.bmp`) converted, but shown by no spell. No icons, so learned spells of the older engines were empty slots | Every spell shows its effect and has an icon |
+| Sounds | Those of monsters, resources, equipment and spells dropped. Sounds longer than their animation cut off | Played when the original plays them |
+| Music | On computers without FluidSynth, a SoundFont and ffmpeg, maps lost the names of their tracks. The menu played the first track of the alphabet | Maps keep the names, so it can be added later. The menu plays the original's track |
+| Classes | 100 health, 30 mana, no growth, no regeneration, one experience curve for every engine | Per engine, from its source and its ini files |
+| Start | New players of 12 games start in the top left corner, often inside a wall | The original start position |
+| Damage | Intersect's percentage armor: hits two to three times too hard | The original formula, through `formulas.json` |
+| Pace | Walking speed taken from Agility (383 instead of 167 ms per tile), monsters at one tile per second | The original pace |
+| Weapons and tools | Speed in a field Intersect never reads. Tools never set or mixed up, so nothing that needs a tool could be harvested | Attack interval and tool numbers |
+| Walls | 9,164 walls of Eight Destinies could be walked through, as could the empty rest of small maps | Blocked |
+| Special tiles | PlayerWorlds' types 7 to 11, Eclipse Origins' doors, banks and keys were taken for something else. Slides pushed the wrong way | Read from the source or the compiled server |
+| Events | 40 to 50 scripted events per Eclipse Origins game dropped without a word | Translated. What cannot be is reported |
+| Items | Types of Eclipse Evolution 1.0 to 2.4 off by one: armor became two-handed weapons | Right for each version |
+| Requirements | Never written | Level, stats, class and access, with a message |
+| Magic | Area spells around a target hit around the caster. Long cooldowns misread. Healing reduced by magic resistance. Mirage spells without range | As in the original |
+| Shops | About 120 rows in Eight Destinies sold "1 gold for 1 sword" | The shop buys the sword |
+| Maps | Larger than 64 tiles cut off. One-way borders dropped. The second frame of water and torches drawn over the first (1,417 tiles in Midgard). Fog inverted | Split without a seam, warps, animated tiles, right strength |
+| People | Characters who only appear in a story always there. Nobody could be talked to | As in the original |
+| Safety | A second conversion deleted the existing database without asking. A folder called "midgard" anywhere in the path decided the engine | Needs `--force`, and the old file stays until the new one is complete. Only the game's own folders count |
+| Honesty | Games that were not recognised still got "PASSED" and nothing else. Pictures and sounds that the source lacks went unmentioned | The report says what is missing |
+
+## The 27 archives
+
+"To rebuild" counts the things that `CONVERSION_REPORT.md` lists for the game.
+
+| Archive | Engine | Maps | Events | Items / monsters / shops / spells | Classes | To rebuild |
+| --- | --- | ---: | ---: | --- | ---: | --- |
+| `engines/eclipseevolution_2.7` | `eclipse_evolution_2.7` | none | 0 | 0 / 0 / 0 / 0 | 1 | 1 (1 kind) |
+| `engines/eclipseevolution_2.8` | `eclipse_evolution_2.8` | none | 0 | 0 / 0 / 0 / 0 | 1 | 1 (1 kind) |
+| `engines/eclipseorigins_2.0` | `eclipse_origins_2.0` | 1 | 3 | 5 / 1 / 0 / 2 | 2 | 2 (1 kind) |
+| `engines/eclipseorigins_2.3` | `eclipse_origins_2.3` | 4 | 47 | 9 / 3 / 2 / 2 | 2 | 383 (3 kinds) |
+| `engines/eclipseorigins_3.0` | `eclipse_origins_3.0` | 5 | 47 | 9 / 4 / 2 / 3 | 2 | 386 (5 kinds) |
+| `engines/eclipseorigins_4.2.2` | `eclipse_origins_4.2.2` | 8 | 56 | 9 / 2 / 2 / 2 | 3 | 23 (11 kinds) |
+| `engines/eclipseorigins_4.3.2` | `eclipse_origins_4.3.2` | none | 0 | 0 / 0 / 0 / 0 | none | 2 (1 kind) |
+| `engines/eclipsestable` | `eclipse_stable` | 1 | 2 | 4 / 1 / 0 / 1 | 3 | 85 (5 kinds) |
+| `engines/eclipsetotal_1.0` | `total_eclipse_1.0` | 1 | 0 | 0 / 0 / 0 / 0 | 4 | 38 (1 kind) |
+| `engines/eclipseworlds_1.2.7` | `eclipse_worlds_1.2.7` | none | 0 | 0 / 0 / 0 / 0 | none | 2 (1 kind) |
+| `engines/elysiumdiamond_3.2.0` | `elysium_diamond` | none | 0 | 0 / 0 / 0 / 0 | 3 | 10 (1 kind) |
+| `engines/konfuze_classic` | `konfuze_classic` | 2 | 0 | 0 / 1 / 0 / 0 | 1 | 1 (1 kind) |
+| `engines/ms303` | `ms303` | none | 4 | 214 / 172 / 52 / 76 | 23 | 178 (7 kinds) |
+| `engines/ms4dmba` | not known | none | 0 | 0 / 0 / 0 / 0 | none | everything |
+| `engines/playerworlds_1.4.2` | `playerworlds_1.4.2` | 1 | 3 | 0 / 0 / 0 / 0 | 3 | 12 (2 kinds) |
+| `games/crystalshire_de` | `crystalshire_de` | none | 0 | 0 / 0 / 0 / 0 | 3 | 2 (1 kind) |
+| `games/deloria` | not known | none | 0 | 0 / 0 / 0 / 0 | none | everything |
+| `games/eight_destinies` | `eight_destinies` | 60 | 86 | 193 / 34 / 8 / 3 | 8 | 68 (7 kinds) |
+| `games/midgard_classic` | `midgard_classic` | 146 | 68 | 0 / 0 / 0 / 0 | 6 | 149 (2 kinds) |
+| `games/robin.pokemon_origins` | not known | none | 0 | 0 / 0 / 0 / 0 | none | everything |
+| `games/skywyre_3` | `skywyre_3` | 1 | 0 | 0 / 0 / 0 / 0 | 12 | 3 (2 kinds) |
+| `games/spirea_reborn` | not known | none | 0 | 0 / 0 / 0 / 0 | none | everything |
+| `games/thronesofwar_5.0.4` | not known | none | 0 | 0 / 0 / 0 / 0 | none | everything |
+| `community/crystalshire_updated` | `crystalshire_updated` | 1 | 4 | 8 / 4 / 1 / 4 | 3 | 7 (3 kinds) |
+| `community/eclipse_the_final_frontier` | `final_frontier` | 6 | 47 | 11 / 2 / 2 / 2 | 2 | 384 (6 kinds) |
+| `community/eclipseorigins_4.3.4_release` | `eclipse_origins_4.3.4` | 301 | 9 | 30 / 10 / 4 / 1 | 3 | 20 (7 kinds) |
+| `community/xtremeworlds_1.9.7_source` | `xtremeworlds` | none | 0 | 0 / 0 / 0 / 0 | none | 2 (1 kind) |
+
+Five archives (`deloria`, `ms4dmba`, `robin.pokemon_origins`, `spirea_reborn`, `thronesofwar_5.0.4`) use engines the converter does not know. Only their pictures and sounds are converted. Several others are bare engines without a single map. Eight Destinies comes without the pictures for its tilesets 0, 1 and 3, so 73,854 of its tiles stay empty until someone finds them. Midgard has 107 warps and 42 borders to maps that are not in the archive.
+
+## What this review did not cover
+
+- **The Intersect editor was not run.** It needs Windows. Its limits were read from its source, and `verify-db` checks them.
+- The client ran without a graphics card, and its sound was recorded instead of heard.
+- On Windows only the test suite ran (on GitHub), without the old games.
+- No long session, and never more than one player at a time.
+- PlayerWorlds, Midgard and Total Eclipse have no server source. PlayerWorlds' and Midgard's special tiles were read from the compiled servers, their other rules are those of Mirage Source 3.0.3.
+
+---
+
+# Report of 0.1.0
 
 **Verdict:** **PASS**  
 **Verifier:** Independent zero-trust audit (`verifier`)  

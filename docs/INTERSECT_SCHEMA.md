@@ -807,7 +807,7 @@ C# type: `MapAttribute[,]` — a 2D JSON array indexed `[x][y]` (`MapWidth` oute
 | `Resource` (7) | `"Intersect.Framework.Core.GameObjects.Maps.Attributes.MapResourceAttribute, Intersect.Framework.Core"` | `ResourceId` (guid), `SpawnLevel` (byte) |
 | `Animation` (8) | `"Intersect.Framework.Core.GameObjects.Maps.Attributes.MapAnimationAttribute, Intersect.Framework.Core"` | `AnimationId` (guid), `IsBlock` (bool) |
 | `GrappleStone` (9) | `"Intersect.Framework.Core.GameObjects.Maps.Attributes.MapGrappleStoneAttribute, Intersect.Framework.Core"` | *(none)* |
-| `Slide` (10) | `"Intersect.Framework.Core.GameObjects.Maps.Attributes.MapSlideAttribute, Intersect.Framework.Core"` | `Direction` (`Direction` int) |
+| `Slide` (10) | `"Intersect.Framework.Core.GameObjects.Maps.Attributes.MapSlideAttribute, Intersect.Framework.Core"` | `Direction` (int, counted like `WarpDirection`: `0` = keep going the same way, `1` = up, `2` = down, `3` = left, `4` = right) |
 | `Critter` (11) | `"Intersect.Framework.Core.GameObjects.Maps.Attributes.MapCritterAttribute, Intersect.Framework.Core"` | `Sprite` (string), `AnimationId` (guid), `Movement` (byte), `Speed` (int ms), `Frequency` (int ms), `Layer` (byte: 0=Lower,1=Middle,2=Upper), `Direction` (byte), `IgnoreNpcAvoids` (bool), `BlockPlayers` (bool) |
 
 Example blocked + warp cell:
@@ -837,7 +837,7 @@ Example blocked + warp cell:
 ### 5.2 `Maps` & `MapFolders` & `MapGrid` Rules
 - **`Maps.Events`** (`EventIdsJson`): `List<Guid>` -> `["evt-guid-1", ...]`, empty `"[]"`. Each referenced `EventDescriptor` in `Events` MUST have `CommonEvent = 0` and `MapId = <this map's UPPERCASE Guid>` (checked by `DbInterface.ValidateMapEvents()`).
 - **`Maps.NpcSpawns`** (`NpcSpawnsJson`): `List<NpcSpawn>`:
-  `[{"Direction":0,"NpcId":"npc-guid","X":12,"Y":8}]` (`Direction` is `NpcSpawnDirection`: `0=Random, 1=Up, 2=Down, 3=Left, 4=Right`; `X=-1, Y=-1` for random walkable spawn? Note: check `MapInstance` — `X = -1, Y = -1` spawns on random open tile, else exact tile `(X, Y)`).
+  `[{"Direction":0,"NpcId":"npc-guid","X":12,"Y":8}]` (`Direction` is `NpcSpawnDirection`: `0=Random, 1=Up, 2=Down, 3=Left, 4=Right`; `X = -1, Y = -1` spawns on a random open tile, else on the exact tile `(X, Y)`).
 - **`Maps.Lights`** (`LightsJson`): `List<LightDescriptor>`:
   `[{"Color":{"A":255,"R":255,"G":255,"B":255},"Expand":0.0,"Intensity":255,"OffsetX":0,"OffsetY":0,"Size":128,"TileX":5,"TileY":5}]`
 - **`Maps` Scalar Defaults**: `Brightness = 100`, `PlayerLightSize = 300`, `PlayerLightIntensity = 255`, `PlayerLightExpand = 0.0`, `PlayerLightColor = '{"A":255,"R":255,"G":255,"B":255}'`, `ZoneType = 0` (`Normal`), `Revision = 0`, `RHue = GHue = BHue = AHue = 0`, `FogTransparency = 0`, `FogXSpeed = FogYSpeed = 0`, `WeatherAnimation = SQL_GUID_EMPTY`, `Up = Down = Left = Right = SQL_GUID_EMPTY`.
@@ -867,7 +867,7 @@ Example blocked + warp cell:
 - `TimeCreated`: `.ToBinary()` int64
 
 ### 5.4 `Items` & `Items_EquipmentProperties`
-- Key columns: `ItemType` (§6.4), `EquipmentSlot` (0-based index into `config.json` `Equipment.Slots`, `-1` if non-equipment), `Tool` (`-1` = none, or 0-based index into `Equipment.ToolTypes`), `Icon` (`"sword01.png"` in `resources/items/`), `MalePaperdoll` / `FemalePaperdoll` (`"iron_sword.png"` in `resources/paperdolls/`), `Price`, `Rarity` (`0` = None/Common, `1+` configurable), `Stackable` (`0`/`1`), `MaxInventoryStack` (`1000000`), `MaxBankStack` (`1000000`), `Speed` (default `10`), `CritMultiplier` (default `1.5`), **`Bound` = `CanDrop` (default `1` = droppable!)**, `CanBag = CanBank = CanGuildBank = CanSell = CanTrade = 1`, `DestroySpell` = `SingleUse` (default `1`).
+- Key columns: `ItemType` (§6.4), `EquipmentSlot` (0-based index into `config.json` `Equipment.Slots`, `-1` if non-equipment), `Tool` (`-1` = none, or 0-based index into `Equipment.ToolTypes`), `Icon` (`"sword01.png"` in `resources/items/`), `MalePaperdoll` / `FemalePaperdoll` (`"iron_sword.png"` in `resources/paperdolls/`), `Price`, `Rarity` (`0` = None/Common, `1+` configurable), `Stackable` (`0`/`1`), `MaxInventoryStack` (`1000000`), `MaxBankStack` (`1000000`), `Speed` (not read by the engine: attack speed comes from `AttackSpeedModifier` = `1` and `AttackSpeedValue` in ms), `CritMultiplier` (default `1.5`), **`Bound` = `CanDrop` (default `1` = droppable!)**, `CanBag = CanBank = CanGuildBank = CanSell = CanTrade = 1`, `DestroySpell` = `SingleUse` (default `1`).
 - Owned `Consumable`: `Consumable_Type` (`0=Health, 1=Mana, 2=Experience`), `Consumable_Value` (flat int64), `Consumable_Percentage` (int). **Always set non-NULL** (`0, 0, 0` when not consumable).
 - JSON columns:
   - `StatsGiven`, `PercentageStatsGiven`: `"[0,0,0,0,0]"`
@@ -1009,7 +1009,7 @@ Example blocked + warp cell:
     - `AddChatboxTextCommand`: `Text` (string), `Color` (string, e.g. `"White"`), `Channel` (`0=Player`), `ShowChatBubble` (bool), `ShowChatBubbleInProximity` (bool)
     - `OpenShopCommand`: `ShopId` (guid)
     - `OpenBankCommand`: *(no extra fields)*
-    - `RestoreHpCommand`: `Amount` (int; negative = damage/trap, positive = heal; `0` = full restore? Note: check server handler, positive heals by amount)
+    - `RestoreHpCommand`: `Amount` (int; `0` = full restore, positive = heal, negative = damage)
     - `RestoreMpCommand`: `Amount` (int)
     - `WarpCommand`: `MapId` (guid), `X` (byte), `Y` (byte), `Direction` (`WarpDirection`), `ChangeInstance` (bool), `InstanceType` (`MapInstanceType`)
   - Note on `EventGraphic` (`Graphic`):
@@ -1249,3 +1249,48 @@ Verified from `ClientConfiguration.cs`:
 }
 ```
 *(Note: `MenuMusic` may be `""` or any converted `.ogg` file in `Client/resources/music/`.)*
+
+---
+
+## 9. What only shows at run time
+
+A database can load without an error and still crash the server later, or play wrong. These points were read from the source of `v0.8.0-beta.583` and seen in the running server and client. `verify-db` checks the ones marked with a star.
+
+### 9.1 Events
+- **Branches (\*).** `ChangeItemsCommand`, `ChangeSpellsCommand`, `ConditionalBranchCommand`, `InputVariableCommand`, `StartQuestCommand`, `ChangeNameCommand`, `CreateGuildCommand` and `DisbandGuildCommand` need two `BranchIds`, `ShowOptionsCommand` four. `CommandProcessing.cs` looks them up in the page's `CommandLists` without checking. If one is missing, the first player who runs the command takes the whole server down.
+- **The last page whose conditions hold is the one that runs.** An event stops the moment its page no longer applies, so a command that ends its own page has to be the last one.
+- **`CommonEventTrigger`:** `None = 0`, `Login = 1`, `LevelUp = 2`, `OnRespawn = 3`, `SlashCommand = 4`, `Autorun = 5`, ... `MapChanged = 17`, ... `Logout = 20`. `MapChanged` also fires at login. A player who dies is warped to the class's start first, which fires `MapChanged`, and `OnRespawn` follows.
+- **Missing fields** are filled with the default of their *type*, not of the class (`DefaultValueHandling.IgnoreAndPopulate`). Write every field of every page and command.
+
+### 9.2 Combat and movement
+- **`Server/resources/formulas.json`** holds the damage formulas (NCalc): `PhysicalDamage`, `MagicDamage`, `TrueDamage`. A negative result heals. Healing spells run through a formula too, and only `TrueDamage` ignores Magic Resist. `Random(a, b)` needs two doubles.
+- **Walking pace:** `1000 / (1 + ln(Speed))` milliseconds per tile, for players and monsters.
+- **Slides:** the client starts one only after the step onto the tile has ended, and skips it if its time (`Combat.MaxDashSpeed`, 200 ms by default) is over by then. The player then stands one tile off. Keep it well above the duration of a step.
+
+### 9.3 What players see and hear
+- **`Animations.CompleteSound`:** with 0, the client stops the sound together with the last picture. An animation without pictures and with `CompleteSound = 1` is the way to play nothing but a sound.
+- **`LoopCount`** counts the repeats, so 0 plays an animation once.
+- **`PlayAnimationCommand`** on an event that shows no page at that moment plays nothing. Give it `MapId`, `X` and `Y` instead.
+- **Attack animations** of weapons and classes play with every swing, on the tile in front of the player, hit or miss (`PacketHandler.cs`).
+- **Hit animations** of spells are never shown for the types `Warp` and `Dash`, only cast animations are.
+- **A spell or an item without an `Icon`** is an empty slot. Nothing but its tooltip shows that it is there.
+- **A track the client cannot find** is ignored. The editor, however, drops a map's `Music` if it has no such file (`MapProperties.cs`).
+
+### 9.4 Numbers the editor accepts (\*)
+Opening a record with any other number throws an exception in the editor.
+
+| Field | Range |
+| --- | --- |
+| Stats of classes, items, monsters | up to `Player.MaxStat` in `config.json` (255 by default) |
+| Item price | 0 to 1,000,000 |
+| Damage of items, monsters, classes | 0 to 10,000 |
+| Attack speed | 0 to 10,000 ms |
+| Consumables, spell damage and cost | -10,000 to 10,000 |
+| Health of monsters and resources | up to 1,000,000 |
+| Base health of classes, growth per level | up to 100,000 and 10,000 |
+| `Scaling` of monsters and of classes | up to 255 and 100 |
+| Sight range, cast range | up to 20 |
+| Hit radius | up to 100 |
+| Ticks of damage over time | up to 60,000 ms |
+| Items in one event command | 1 to 100,000 |
+| Health or mana in one event command | -100,000 to 100,000 |

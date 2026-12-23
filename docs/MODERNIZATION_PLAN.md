@@ -55,7 +55,9 @@ Audited live upstream `AscensionGameDev/Intersect-Engine` `v0.8.0-beta.583` (`6c
 
 ---
 
-## Phase 2: Verified legacy → Intersect converter & parity harness (`done — v0.1.0`)
+## Phase 2: Verified legacy → Intersect converter & parity harness (`done — v0.1.0, reworked for 0.2.0`)
+
+**0.2.0** (not released yet) adds what 0.1.0 lacked: the rules that the old servers keep in code. A converted game has the original health, damage, loot, levels, pace, doors, shops and events, and it was tested in the running Intersect server and client. See [CONVERSION_RULES.md](CONVERSION_RULES.md) and the first part of [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md). The rest of this section describes 0.1.0.
 
 Shipped as the installable `openecliptic` `v0.1.0` Python package (`pyproject.toml`, `src/openecliptic/`, `tests/`) with independent zero-trust verification documented in [docs/VERIFICATION_REPORT.md](VERIFICATION_REPORT.md):
 
@@ -78,12 +80,12 @@ Shipped as the installable `openecliptic` `v0.1.0` Python package (`pyproject.to
 
 Adopt `OpenOutwars`'s dual front-door tooling architecture so both human world-builders and AI agents operate safely over one shared, validated core:
 
-- **Live .NET 8 Intersect Engine boot smoke tests:** Run generated `gamedata.db` + `config.json` + assets directly inside upstream Intersect Server and Intersect Editor on a machine/CI image with the `.NET 8` SDK installed, closing the final gap beyond static C# contract verification.
+- **Live .NET 8 Intersect Engine boot smoke tests (`server and client done`):** `scripts/boot_test.py` starts converted games in the real server. Test games were played in the real client. The editor still has to be tried, which needs Windows.
 - **One shared operation core:** Typed migration, repair, and inspection operations with JSON Schema (Draft 2020-12) definitions, atomic `inspect` / `plan` / `apply` transactions, strict source-path overwrite refusal, reference-integrity checks, structured before/after diffs, and SHA-256 read/write receipts.
 - **Dual front doors:**
   - **Human review UI:** Interactive visual migration auditor showing side-by-side legacy vs. converted maps, tilesets, sprite sheets, and entity tables with explicit accept/override controls for ambiguous mappings.
   - **Scriptable CLI & MCP stdio server:** Exposing the exact same operation registry for batch migration, automated quality audits, and agent-assisted game rescue workflows.
-- **Script & behavior migration aids:** Static analyzer for VB6 SadScript (`Main.txt` / `.ess`) and Archangel (`.as`) scripts that catalogs triggers, maps standard patterns to Intersect Events where possible, and generates structured stubs/checklists for custom logic.
+- **Script & behavior migration aids:** Eclipse Origins events are translated since 0.2.0, and the report names every routine of a game's server script. Still open: static analyzer for VB6 SadScript (`Main.txt` / `.ess`) and Archangel (`.as`) scripts that catalogs triggers, maps standard patterns to Intersect Events where possible, and generates structured stubs/checklists for custom logic.
 - **Modern asset enhancement hooks & CI:** Optional content-hashed HD texture/sound pack overlay support (safe fallback to converted originals), multi-platform CI workflows, and automated zero-third-party-asset repository checks.
 
 ---
@@ -102,7 +104,9 @@ Not every historic PlayerWorlds or Eclipse world ships with VB6 source code, and
 
 ## Immediate next steps
 
-1. Run live boot & editor-open verification of representative converted archives (`playerworlds_1.4.2`, `midgard_classic`, `eclipsestable`, `eight_destinies`, `eclipseorigins_3.0`, `eclipseorigins_4.3.4_release`, `crystalshire_updated`) against compiled `.NET 8` Intersect Server & Editor binaries.
-2. Add GitHub Actions CI running the synthetic test suite (`tests/`), packaging check, and zero-third-party-asset repository audit on every push/PR.
-3. Implement Phase 3's SadScript/Archangel event analyzer, shared atomic operation core, visual migration diff viewer, and companion MCP server.
-4. Expand Phase 4 binary-only UDT fingerprinting for custom community forks (`deloria`, `ms4dmba`, `robin.pokemon_origins`, `spirea_reborn`, `thronesofwar_5.0.4`).
+1. Open converted games in the Intersect editor on Windows, one per engine family, and save a few records of each kind.
+2. Projectiles: the bows of Elysium and Eclipse first, whose arrows are only a picture and a range (`Arrows.ini`), then those of Eclipse Origins 4 and Crystalshire. After that quests (Eclipse Origins 4, Eclipse Worlds) and Crystalshire's conversations. Intersect has a counterpart for each.
+3. Translate the common parts of SadScript and Archangel scripts into events: mining and woodcutting, saved places, chat commands.
+4. Weather and panoramas for Eclipse Origins 3 and 4.
+5. Expand Phase 4 binary-only UDT fingerprinting for custom community forks (`deloria`, `ms4dmba`, `robin.pokemon_origins`, `spirea_reborn`, `thronesofwar_5.0.4`).
+6. Phase 3's shared operation core, visual migration diff viewer, and companion MCP server.

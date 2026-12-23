@@ -4,23 +4,22 @@ A reverse-engineering, preservation, and modernization toolkit for **PlayerWorld
 
 Built in the evidence-driven tradition of [OpenOutwars](https://github.com/CodaLilitari/OpenOutwars).
 
-## Project status (`v0.1.0`)
+## Project status (`0.2.0`, not released yet)
 
-Phases 0, 1, and 2 are complete and independently verified ([docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md)):
+- **Converter:** reads games of three engine families and writes a complete Intersect project: database, settings, pictures and sounds. All 27 archives of the test corpus convert, and all 27 results start in the real Intersect server without an error.
+- **Game rules:** health, damage, loot odds, experience, walking pace, doors, shops and events follow the original server code of each engine, not guesses. [docs/CONVERSION_RULES.md](docs/CONVERSION_RULES.md) names the source of every rule.
+- **Nothing disappears silently:** each conversion writes `CONVERSION_REPORT.md`, with a list of what is left for you to rebuild and where.
+- **Corpus:** 15 engines, 8 games and 4 community builds, cataloged in [docs/ARCHIVE_CATALOG.md](docs/ARCHIVE_CATALOG.md) and fetched by `scripts/fetch_corpus.py` with SHA-256 checks.
+- **Format specifications:** [docs/LEGACY_FORMATS.md](docs/LEGACY_FORMATS.md) for the VB6 engines (from `legacygamedev/reference` @ `584e2ed0d90a`) and [docs/INTERSECT_SCHEMA.md](docs/INTERSECT_SCHEMA.md) for Intersect `v0.8.0-beta.583` @ `6c9d8853309d`.
 
-- **Phase 0 (Survey & corpus preservation — done):** Cataloged 27 real-world legacy archives (`15` engines, `8` games, `4` community builds) plus an official Intersect reference asset sample and two pinned upstream source trees ([docs/ARCHIVE_CATALOG.md](docs/ARCHIVE_CATALOG.md)), reproducible via `scripts/fetch_corpus.py` and [docs/corpus_manifest.json](docs/corpus_manifest.json) (**30/30** manifest entries SHA-256 verified).
-- **Phase 1 (Format & schema specs — done):** Byte-exact VB6 binary UDT, INI, rendering, color-key, and audio specification across 14 engine lineages ([docs/LEGACY_FORMATS.md](docs/LEGACY_FORMATS.md), verified against `legacygamedev/reference` @ `584e2ed0d90a`) and full upstream Intersect Engine SQLite `gamedata.db`, K4os `LZ4Pickler` v0, JSON, and asset layout specification ([docs/INTERSECT_SCHEMA.md](docs/INTERSECT_SCHEMA.md), verified against `AscensionGameDev/Intersect-Engine` `v0.8.0-beta.583` @ `6c9d8853309d`).
-- **Phase 2 (Verified legacy → Intersect converter — shipped `v0.1.0`):** End-to-end read-only Python converter (`src/openecliptic/`) targeting Intersect Engine `v0.8.0-beta.583` with zero-dependency pure-Python K4os `LZ4Pickler` v0 compression, exact 21-table / 65-migration EF Core SQLite `gamedata.db` generation, `Server`/`Client` `config.json` emission, BMP/PNG color-key transparency & tileset slicing (`<=2048px`), RMXP 4×4 sprite/paperdoll repacking, audio normalization, and built-in `verify-db` & `probe-exe` diagnostics.
-- **Verification receipts:** **56/56** automated tests pass (`tests/`), **27/27** real legacy archives pass `inspect` → `convert` → `verify-db --resources` (`0` crashes, `0` errors across `551` maps, `63,656` tile placements, and `1,148` checked on-disk assets), with byte-identical pixel-for-pixel round-trips across Families A, B, and C.
-
-See [docs/MODERNIZATION_PLAN.md](docs/MODERNIZATION_PLAN.md) for the full phased roadmap, including upcoming Phase 3 tooling and optional Phase 4 binary-only recovery tracks.
+If you converted a game with 0.1.0, convert it again: [CHANGELOG.md](CHANGELOG.md) says what changed. How all of this was tested is in [docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md), and the plan for what comes next in [docs/MODERNIZATION_PLAN.md](docs/MODERNIZATION_PLAN.md).
 
 ## Quickstart
 
 ### Requirements
 
 - **Python `>= 3.10`** and **`Pillow >= 10.0.0`** (the only Python runtime dependency; SQLite and K4os `LZ4Pickler` v0 are pure stdlib Python).
-- **Optional audio tools:** `ffmpeg` (for `.mp3`/non-PCM audio transcoding to `.ogg`/`.wav`) and `fluidsynth` or `timidity` with a General MIDI `.sf2` soundfont (for `.mid` → `.ogg`; when absent, `.mid` files are preserved cleanly alongside warnings).
+- **For the music:** FluidSynth and a SoundFont, see [Music](#music). Everything else works without them.
 
 ### Install
 
@@ -45,8 +44,11 @@ openecliptic probe-exe /path/to/legacy-game
 
 # 3. Convert a legacy PlayerWorlds / Eclipse directory into an Intersect Engine v0.8.0-beta project
 openecliptic convert /path/to/legacy-game -o /path/to/intersect-output
-# Common flags: --family <family|variant> --color-key <auto_top_left|black|magenta|alpha|#RRGGBB>
-#               --skip-audio --max-tileset-height 2048 --no-compress --no-editor-mirror --report-json report.json
+# Common flags: --force                      replace the database of an earlier conversion
+#               --family eclipse_origins_3.0  name the engine, if it was not recognised
+#               --color-key <auto_top_left|black|magenta|alpha|#RRGGBB>
+#               --soundfont FILE.sf2 --keep-midi   see "Music" below
+#               --skip-audio --max-tileset-height 2048 --no-editor-mirror --report-json report.json
 
 # 4. Independently verify an Intersect gamedata.db (schema, GUIDs, LZ4Pickler, refs, and on-disk assets)
 openecliptic verify-db /path/to/intersect-output/Server/resources/gamedata.db \
@@ -55,18 +57,44 @@ openecliptic verify-db /path/to/intersect-output/Server/resources/gamedata.db \
 
 Every command works identically via `PYTHONPATH=src python3 -m openecliptic <subcommand> ...`. All legacy input directories are opened **strictly read-only**.
 
+### Music
+
+Most old games play `.mid` files, which are notes without instruments. Intersect plays only `.ogg`, so the converter has to record every track. It needs [FluidSynth](https://www.fluidsynth.org) on the `PATH` and a General MIDI SoundFont (`.sf2`), the file with the instruments. On Debian and Ubuntu:
+
+```bash
+sudo apt install fluidsynth fluid-soundfont-gm
+```
+
+The converter looks for a SoundFont in `/usr/share/sounds/sf2`, `/usr/share/soundfonts` and, on Windows, `C:\soundfonts`. `--soundfont FILE.sf2` names another one, and a different SoundFont gives the whole game a different sound. `ffmpeg` is only needed for `.mp3`, `.wma` and compressed `.wav` files.
+
+Without these programs, or with `--keep-midi`, the tracks stay as they are, in `Client/resources/music_midi_unconverted`. The maps already name the `.ogg` files, so the music can be **added later**: convert the game once more into another folder, then copy `music` from its `Client/resources` into `Client/resources` and `Editor/resources` of your project. Do that before you save maps in the Intersect editor, because the editor removes the names of tracks it cannot find.
+
+### Run the converted game
+
+1. Download Intersect [`v0.8.0-beta.583`](https://github.com/AscensionGameDev/Intersect-Engine/releases/tag/v0.8.0-beta.583) and its [default assets](https://github.com/AscensionGameDev/Intersect-Assets) (branch `main_full`). The client needs their fonts and interface pictures, which the old games do not have.
+2. Copy the converted `Server`, `Client` and `Editor` folders over Intersect's own. Files with the same name are replaced.
+3. Read `CONVERSION_REPORT.md`. "Left for you to rebuild" is your to-do list.
+4. Start the server, then the client. The first account that registers becomes the administrator.
+5. Open the game in the editor (Windows only) and rebuild what is missing. Scripted items and spells of the old game wait as empty events in the folder "To rebuild", scripted tiles as empty events in their place on the map.
+
+To check without playing whether games start cleanly:
+
+```bash
+python3 scripts/boot_test.py "/path/to/Intersect Server.dll" /path/to/intersect-output
+```
+
 ## Supported legacy engine families
 
-Verified against real unpacked distributions and community games ([docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md#4-full-27-archive-matrix-stress-test)):
+Checked against real distributions and community games ([docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md#the-27-archives)):
 
 | Family | Supported engines & games | Key format handling |
 | --- | --- | --- |
 | **Family A** | **PlayerWorlds 1.4.2**, **Midgard Classic** (146 maps), **Mirage Source 3.0.3** (`ms303`), **Konfuze Classic**, **Elysium Diamond 3.2.0** | Column-major UDT map parsing (`y`-outer/`x`-inner), 2,937 B PW/Midgard maps, INI DBs, 7-column `Tiles.bmp` vertical slicing (`<=2048px`), 12-frame `U,D,L,R` → RMXP 4×4 `D,L,R,U` sprites, per-engine color-key rules (`#000000` vs top-left `#26EF0B`) |
-| **Family B** | **Total Eclipse 1.0**, **Eclipse Evolution 2.7 / 2.8**, **Eclipse Stable**, **Eight Destinies** (60 maps, 193 items, 34 NPCs, 8 shops, 3 spells, 8 classes) | 18-byte VB6 dynamic array map descriptors, `ShopItemRec` Integer (175 B) vs Long (325 B) width shift, 9-layer anim routing (`M1Anim`/`M2Anim`/`FAnim`/`F2Anim`), 8-col BMPs with `TilesInSheets=14` stride, `Items.bmp` paperdoll extraction |
+| **Family B** | **Total Eclipse 1.0**, **Eclipse Evolution 2.7 / 2.8** (1.0 and 2.4 from their source only, without a game to test), **Eclipse Stable**, **Eight Destinies** (60 maps, 193 items, 34 NPCs, 8 shops, 3 spells, 8 classes) | 18-byte VB6 dynamic array map descriptors, `ShopItemRec` Integer (175 B) vs Long (325 B) width shift, 9-layer anim routing (`M1Anim`/`M2Anim`/`FAnim`/`F2Anim`), 8-col BMPs with `TilesInSheets=14` stride, `Items.bmp` paperdoll extraction |
 | **Family C** | **Eclipse Origins 2.0 / 2.3 / 3.0 / 4.2.2 / 4.3.2 / 4.3.4**, **Crystalshire DE / Updated**, **Eclipse Worlds 1.2.7**, **Skywyre 3**, **Eclipse: The Final Frontier** | `x`-outer/`y`-inner map loops, EO 2.3 40 B `Music`, EO 4.x `ExTileRec` (6 extra layers), EO 4.3.2+ `ITEM_TYPE` +4 shift (`npc1.dat` 232 B vs 228 B), EW 1.2.7 21 B names & numeric paths, EO 2.0/2.3-scoped `(0,0)` transparency, `DirBlock` bits 1..4, Skywyre 3×4 → 4×4 RMXP expansion, case-insensitive `.PNG` matching |
 | **Target** | **Intersect Engine `v0.8.0-beta.583`** (.NET 8 / EF Core Sqlite `8.0.11`) | Exact 21-table SQLite schema + 65 `__EFMigrationsHistory` rows, uppercase SQLite GUIDs / lowercase JSON GUIDs, K4os `LZ4Pickler` v0 `TileData` & `Attributes`, bidirectional `MapGrid`, `Server`/`Client` `config.json`, `Editor/resources` mirror |
 
-Compiled-only VB6 distributions (`playerworlds_1.4.2`, `eclipsetotal_1.0`, `midgard_classic`, `eclipseorigins_4.3.4_release`) are supported directly by the parsers and inspectable with `openecliptic probe-exe`. Non-standard custom forks (`ms4dmba`, `deloria`, `robin.pokemon_origins`, `spirea_reborn`, `thronesofwar_5.0.4`) degrade cleanly without crashes or bogus maps.
+Compiled-only VB6 distributions (`playerworlds_1.4.2`, `eclipsetotal_1.0`, `midgard_classic`, `eclipseorigins_4.3.4_release`) are supported directly by the parsers and inspectable with `openecliptic probe-exe`. Non-standard custom forks (`ms4dmba`, `deloria`, `robin.pokemon_origins`, `spirea_reborn`, `thronesofwar_5.0.4`) are not recognised: only their pictures and sounds are converted, and the report says so.
 
 ## Bring your own files & reproducible corpus hydration
 
@@ -92,30 +120,40 @@ python3 scripts/fetch_corpus.py --verify-only
 ### Running tests
 
 ```bash
-# Full synthetic + local-corpus regression & upstream contract suite (56 tests)
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+PYTHONPATH=src python3 -m unittest discover -s tests
 ```
+
+Tests that need the old games are skipped if `archives/` is not there.
 
 ## Documentation & repository layout
 
 ```text
-pyproject.toml               Package metadata (`openecliptic` v0.1.0, CLI entry point)
+pyproject.toml               Package metadata and CLI entry point
 src/openecliptic/            Converter package:
   ir.py                        Canonical intermediate representation (EngineProfile, LegacyProject, AssetManifest)
   detect.py                    Auto-fingerprinting heuristics across Families A, B, and C
   vb6_probe.py                 Compiled VB6 .exe (VB5! native/P-code) and .dat record-size prober
-  parsers/                     VB6 binary/INI readers (vb6_binary.py, ini_utils.py, family_a/b/c.py)
-  assets/                      Color-key graphics, tileset slicing, RMXP repacking & audio transcoding
-  intersect/                   Pure-Python K4os LZ4Pickler v0, 21-table SQLite schema, writer & verify-db
+  combat.py                    Damage formulas and stat mapping of each engine
+  parsers/                     VB6 binary/INI readers (family_a/b/c.py), events (eo_events.py) and
+                               the rules that the old servers keep in code (engine_rules.py)
+  assets/                      Color-key graphics, tileset slicing, RMXP repacking, sounds and music
+  intersect/                   Writes the Intersect project: records.py (items, monsters, shops ...),
+                               layout.py and maps.py, events.py, boot_points.py, verify.py (verify-db),
+                               lz4pickler.py and schema.py (file formats)
   cli.py / __main__.py         CLI (`inspect`, `probe-exe`, `convert`, `verify-db`)
 scripts/fetch_corpus.py      Zero-dependency stdlib corpus downloader & SHA-256 verifier
-tests/                       56 unit, integration, upstream C# contract, and pixel round-trip tests
+scripts/boot_test.py         Starts converted games in a real Intersect server
+scripts/damage_test.py       Converts damaged copies of the old games and looks for crashes
+tests/                       Unit, integration, upstream C# contract, and pixel round-trip tests
+CHANGELOG.md                 What changed between versions
+HANDOFF.md                   Current state of the work, for whoever continues it
 docs/MODERNIZATION_PLAN.md   Phased preservation, conversion, tooling, and recovery roadmap
 docs/ARCHIVE_CATALOG.md      Inventory of all 28 local engine, game, community & reference datasets
 docs/corpus_manifest.json    30-entry commit-pinned URL & SHA-256 corpus manifest
+docs/CONVERSION_RULES.md     Every game rule: where it comes from and what it becomes in Intersect
 docs/LEGACY_FORMATS.md       Byte-exact PlayerWorlds / Eclipse VB6 format specification
 docs/INTERSECT_SCHEMA.md     Live upstream Intersect v0.8.0-beta SQLite, LZ4Pickler & asset spec
-docs/VERIFICATION_REPORT.md  Independent zero-trust audit, 27-archive matrix, pixel & test receipts
+docs/VERIFICATION_REPORT.md  How it was tested, what was wrong before, and the 27-archive matrix
 LICENSE                      Apache License, Version 2.0
 LICENSE-ADDENDUM.md          OpenEcliptic AI Attribution Addendum
 NOTICE                       Copyright and Section 4(d) attribution notices
@@ -135,6 +173,7 @@ output/                      Generated Intersect project outputs (gitignored, ne
 - **Andrei Kiralv (Richard Andrei Pemberton)** leads the project.
 - **Coda Lilitari** (via OpenAI Codex) provides repository home and collaboration. [CodaLilitari on GitHub](https://github.com/CodaLilitari)
 - **Vespera** (Antigravity, Google DeepMind) leads repository bootstrap, modernization architecture, legacy/Intersect specification coordination, converter design, and verification tooling.
+- **Red** (Claude, Anthropic) reviewed 0.1.0 against the original engines and a running Intersect, and wrote the game rules, events, maps and checks of 0.2.0.
 
 PlayerWorlds, Mirage Source, Eclipse, community games made with them, and Intersect Engine (Ascension Game Dev) are the works and trademarks of their respective owners. OpenEcliptic is an independent preservation and interoperability project and is not affiliated with or endorsed by any of them.
 

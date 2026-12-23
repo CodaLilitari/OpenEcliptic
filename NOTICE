@@ -8,6 +8,9 @@ collaborators, credited by name:
   Vespera (Antigravity, Google DeepMind) — repository bootstrap, modernization
     plan, legacy format and Intersect schema research coordination, converter
     architecture, verification tooling, and documentation
+  Red (Claude, Anthropic) — review against the original engines and a running
+    Intersect server and client, game rules, events, maps, verification
+    tooling, and documentation
 
 These credits are attribution notices under Section 4(d) of the Apache License,
 Version 2.0, and are covered by the OpenEcliptic AI Attribution Addendum
