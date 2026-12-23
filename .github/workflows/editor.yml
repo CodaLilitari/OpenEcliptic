@@ -1,0 +1,37 @@
+name: Editor
+
+# Started by hand: opens converted games in the real Intersect editor, see scripts/editor_test.py.
+# Takes 5 to 15 minutes per game
+on:
+  workflow_dispatch:
+    inputs:
+      games:
+        description: Archives from docs/corpus_manifest.json, with spaces between them
+        default: eclipseorigins_3.0 eight_destinies midgard_classic
+
+permissions:
+  contents: read
+
+jobs:
+  editor:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install . pywinauto
+      - shell: bash
+        env:
+          GAMES: ${{ inputs.games }}
+        run: |
+          python scripts/fetch_corpus.py --only "${GAMES// /,}"
+          folders=()
+          for game in $GAMES; do folders+=(archives/*/"$game"); done
+          python scripts/editor_test.py "${folders[@]}" --screen 1920x1080 --pictures pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: pictures
