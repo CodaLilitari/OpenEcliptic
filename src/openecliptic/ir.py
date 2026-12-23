@@ -7,6 +7,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from .combat import DEFAULT_RULES, CombatRules
+
 
 class EngineFamily(str, Enum):
     """Broad legacy VB6 engine lineage."""
@@ -31,6 +33,7 @@ class EngineVariant(str, Enum):
     # Family B
     TOTAL_ECLIPSE_10 = "total_eclipse_1.0"
     ECLIPSE_EVOLUTION_10 = "eclipse_evolution_1.0"
+    ECLIPSE_EVOLUTION_24 = "eclipse_evolution_2.4"
     ECLIPSE_EVOLUTION_27 = "eclipse_evolution_2.7"
     ECLIPSE_EVOLUTION_28 = "eclipse_evolution_2.8"
     ECLIPSE_STABLE = "eclipse_stable"
@@ -51,6 +54,37 @@ class EngineVariant(str, Enum):
     XTREMEWORLDS = "xtremeworlds"
 
     UNKNOWN = "unknown"
+
+    @property
+    def family(self) -> EngineFamily:
+        if self is EngineVariant.UNKNOWN:
+            return EngineFamily.UNKNOWN
+        if self in _FAMILY_A_VARIANTS:
+            return EngineFamily.FAMILY_A
+        return EngineFamily.FAMILY_B if self in _FAMILY_B_VARIANTS else EngineFamily.FAMILY_C
+
+
+_FAMILY_A_VARIANTS = frozenset(
+    {
+        EngineVariant.MS303,
+        EngineVariant.PLAYERWORLDS_142,
+        EngineVariant.MIDGARD_CLASSIC,
+        EngineVariant.KONFUZE_CLASSIC,
+        EngineVariant.KONFUZE_DEBUGGED,
+        EngineVariant.ELYSIUM_DIAMOND,
+    }
+)
+_FAMILY_B_VARIANTS = frozenset(
+    {
+        EngineVariant.TOTAL_ECLIPSE_10,
+        EngineVariant.ECLIPSE_EVOLUTION_10,
+        EngineVariant.ECLIPSE_EVOLUTION_24,
+        EngineVariant.ECLIPSE_EVOLUTION_27,
+        EngineVariant.ECLIPSE_EVOLUTION_28,
+        EngineVariant.ECLIPSE_STABLE,
+        EngineVariant.EIGHT_DESTINIES,
+    }
+)
 
 
 class SpriteLayout(str, Enum):
@@ -136,6 +170,7 @@ class TileAttrType(str, Enum):
     GUILD_BLOCK = "guild_block"
     HOOKSHOT = "hookshot"
     WALKTHRU = "walkthru"
+    ARROW_PASS = "arrow_pass"
     ROOF = "roof"
     ROOF_BLOCK = "roof_block"
     ONCLICK = "onclick"
@@ -174,13 +209,18 @@ class LegacyTileAttr:
     shop_id: int = 0
     npc_slot: int = 0
     npc_dir: int = 0
-    heal_vital: int = 0  # 0=all/HP, 1=HP, 2=MP
-    heal_amount: int = 0
+    heal_vital: int = 0  # 0=all, 1=HP, 2=MP
+    heal_amount: int = 0  # 0 = heal completely
     damage: int = 0
+    mana_damage: int = 0
+    safe_item: int = 0  # Wearing this item avoids the tile's damage (PlayerWorlds)
+    class_ids: tuple[int, ...] = ()  # Classes a CLASS_BLOCK lets through, or (new, required)
+    spawn_npc: int = 0  # NPC_SPAWN tiles that name an NPC directly (Eight Destinies)
+    spawn_count: int = 1
     slide_dir: int = 0  # Legacy DIR_*: 0=Up, 1=Down, 2=Left, 3=Right
     sound_file: str = ""
     script_id: int = 0
-    light_value: int = 0
+    light: tuple[int, int, int, int] | None = None  # Strength, red, green, blue
     text_lines: list[str] = field(default_factory=list)
     raw_type: int = 0
     raw_data: tuple[int, int, int] = (0, 0, 0)
@@ -211,6 +251,138 @@ class LegacyMapNpcSpawn:
     y: int | None = None
     dir: int = 1
     spawn_type: int = 0
+
+
+class EventCommandKind(str, Enum):
+    """Canonical Eclipse Origins event command (``EventType`` in ``modEnumerations.bas``)."""
+
+    ADD_TEXT = "add_text"
+    SHOW_TEXT = "show_text"
+    SHOW_CHOICES = "show_choices"
+    PLAYER_VAR = "player_var"
+    PLAYER_SWITCH = "player_switch"
+    SELF_SWITCH = "self_switch"
+    CONDITION = "condition"
+    EXIT_PROCESS = "exit_process"
+    CHANGE_ITEMS = "change_items"
+    RESTORE_HP = "restore_hp"
+    RESTORE_MP = "restore_mp"
+    LEVEL_UP = "level_up"
+    CHANGE_LEVEL = "change_level"
+    CHANGE_SKILLS = "change_skills"
+    CHANGE_CLASS = "change_class"
+    CHANGE_SPRITE = "change_sprite"
+    CHANGE_SEX = "change_sex"
+    CHANGE_PK = "change_pk"
+    WARP_PLAYER = "warp_player"
+    SET_MOVE_ROUTE = "set_move_route"
+    PLAY_ANIMATION = "play_animation"
+    PLAY_BGM = "play_bgm"
+    FADEOUT_BGM = "fadeout_bgm"
+    PLAY_SOUND = "play_sound"
+    STOP_SOUND = "stop_sound"
+    CUSTOM_SCRIPT = "custom_script"
+    SET_ACCESS = "set_access"
+    OPEN_BANK = "open_bank"
+    OPEN_SHOP = "open_shop"
+    GIVE_EXP = "give_exp"
+    SHOW_CHAT_BUBBLE = "show_chat_bubble"
+    LABEL = "label"
+    GOTO_LABEL = "goto_label"
+    SPAWN_NPC = "spawn_npc"
+    FADE_IN = "fade_in"
+    FADE_OUT = "fade_out"
+    FLASH_WHITE = "flash_white"
+    SET_FOG = "set_fog"
+    SET_WEATHER = "set_weather"
+    SET_TINT = "set_tint"
+    WAIT = "wait"
+    OPEN_MAIL = "open_mail"
+    BEGIN_QUEST = "begin_quest"
+    END_QUEST = "end_quest"
+    QUEST_TASK = "quest_task"
+    SHOW_PICTURE = "show_picture"
+    HIDE_PICTURE = "hide_picture"
+    WAIT_MOVEMENT = "wait_movement"
+    HOLD_PLAYER = "hold_player"
+    RELEASE_PLAYER = "release_player"
+    UNKNOWN = "unknown"
+
+
+@dataclass
+class LegacyMoveStep:
+    """One step of an event move route (``index`` is the raw engine opcode, 1..43)."""
+
+    index: int
+    data: tuple[int, int, int, int, int, int] = (0, 0, 0, 0, 0, 0)
+
+
+@dataclass
+class LegacyEventCommand:
+    """One event command. ``data``/``text`` keep the engine's own Data1..6 / Text1..5 order."""
+
+    kind: EventCommandKind
+    raw_index: int = 0
+    text: tuple[str, str, str, str, str] = ("", "", "", "", "")
+    data: tuple[int, int, int, int, int, int] = (0, 0, 0, 0, 0, 0)
+    # Conditional branch: which test, its operands, and the command lists for each outcome
+    condition: int = 0
+    condition_data: tuple[int, int, int] = (0, 0, 0)
+    then_list: int = 0
+    else_list: int = 0
+    # SET_MOVE_ROUTE
+    route: list[LegacyMoveStep] = field(default_factory=list)
+
+
+@dataclass
+class LegacyEventPage:
+    """One page of a legacy event; later pages win when their conditions are met."""
+
+    # Conditions (all enabled ones must hold)
+    variable: tuple[int, int, int] | None = None   # (variable id, comparator 0..5, value)
+    switch: tuple[int, bool] | None = None         # (switch id, required state)
+    has_item: tuple[int, int] | None = None        # (item id, amount)
+    self_switch: tuple[int, bool] | None = None    # (0-based self switch, required state)
+    # Appearance
+    graphic_type: int = 0     # 0=none, 1=character sprite, 2=tileset cut-out
+    graphic: int = 0
+    graphic_x: int = 0
+    graphic_y: int = 0
+    graphic_x2: int = 0
+    graphic_y2: int = 0
+    # Movement
+    move_type: int = 0        # 0=fixed, 1=random, 2=route
+    move_speed: int = 0       # 0..5
+    move_freq: int = 0        # 0..4
+    ignore_if_blocked: bool = False
+    repeat_route: bool = False
+    route: list[LegacyMoveStep] = field(default_factory=list)
+    # Options
+    walk_anim_off: bool = False
+    dir_fix: bool = False
+    walk_through: bool = False
+    show_name: bool = False
+    trigger: int = 0          # 0=action button, 1=player touch, 2=parallel process
+    position: int = 1         # 0=below player, 1=same layer, 2=above player
+    # Command lists keyed by the engine's 1-based list number; list 1 is the entry point
+    lists: dict[int, list[LegacyEventCommand]] = field(default_factory=dict)
+
+    @property
+    def always(self) -> bool:
+        """No conditions: whatever happens, the event is there."""
+        return not (self.variable or self.switch or self.has_item or self.self_switch)
+
+
+@dataclass
+class LegacyEvent:
+    """A scripted map event."""
+
+    index: int
+    name: str = ""
+    x: int = 0
+    y: int = 0
+    is_global: bool = False
+    pages: list[LegacyEventPage] = field(default_factory=list)
 
 
 @dataclass
@@ -245,6 +417,7 @@ class LegacyMap:
     panorama: int = 0
     tint_rgba: tuple[int, int, int, int] = (0, 0, 0, 0)
     event_count: int = 0
+    events: list[LegacyEvent] = field(default_factory=list)
     raw_events: dict[str, Any] = field(default_factory=dict)
     source_file: str = ""
 
@@ -289,6 +462,10 @@ class EquipSlot(str, Enum):
     COAT = "coat"
 
 
+# What a record holds but no rule carries over: kind, reason and, if it helps, a detail
+Lost = tuple[str, str, str]
+
+
 @dataclass
 class LegacyItem:
     """Canonical legacy item record."""
@@ -304,8 +481,8 @@ class LegacyItem:
     equip_slot: EquipSlot = EquipSlot.NONE
     two_handed: bool = False
     damage: int = 0
-    defense: int = 0
-    speed: int = 0
+    defense: int = 0  # Armor points
+    speed: int = 0  # Weapon attack interval in milliseconds (0 = engine default)
     price: int = 0
     stackable: bool = False
     bound: bool = False  # True = soulbound / cannot drop (Intersect writer inverts to CanDrop=0)
@@ -316,13 +493,16 @@ class LegacyItem:
     stat_bonuses: dict[str, int] = field(default_factory=dict)
     stat_reqs: dict[str, int] = field(default_factory=dict)
     level_req: int = 0
-    class_req: int = 0
+    class_req: int = 0  # Key into LegacyProject.classes (0 = any class)
+    class_any: tuple[int, ...] = ()  # Several allowed classes (Skywyre); empty = use class_req
     access_req: int = 0
+    tool: int = 0  # 0 = not a tool, otherwise the engine's tool number (see tool_names)
     cast_spell: int = 0
     teach_spell: int = 0
     rarity: int = 0
     raw_type: int = 0
     raw_data: tuple[int, int, int] = (0, 0, 0)
+    lost: list[Lost] = field(default_factory=list)
 
 
 @dataclass
@@ -332,6 +512,7 @@ class LegacyNpcDrop:
     item_id: int
     quantity: int = 1
     chance: float = 0.0  # Normalized 0.0..100.0 percentage
+    spread: float = 0.0  # 0.1 = up to 10% more or less than ``quantity``
 
 
 @dataclass
@@ -352,12 +533,14 @@ class LegacyNpc:
     max_hp: int = 0
     max_mp: int = 0
     damage: int = 0
+    hp_regen_percent: int = 0
     exp: int = 0
     stats: dict[str, int] = field(default_factory=dict)
     drops: list[LegacyNpcDrop] = field(default_factory=list)
     spells: list[int] = field(default_factory=list)
     animation: int = 0
-    projectile: int = 0
+    spawn_time: int = 0  # 0=always, 1=day only, 2=night only
+    lost: list[Lost] = field(default_factory=list)
 
 
 @dataclass
@@ -397,6 +580,7 @@ class SpellKind(str, Enum):
     WARP = "warp"
     GIVE_ITEM = "give_item"
     PET = "pet"
+    PROJECTILE = "projectile"
     SCRIPTED = "scripted"
     OTHER = "other"
 
@@ -413,8 +597,9 @@ class LegacySpell:
     icon: int = 0
     mp_cost: int = 0
     level_req: int = 0
-    class_req: int = 0
+    class_req: int = 0  # Key into LegacyProject.classes (0 = any class)
     access_req: int = 0
+    stat_reqs: dict[str, int] = field(default_factory=dict)
     cast_time_ms: int = 0
     cooldown_ms: int = 0
     vital_delta: int = 0
@@ -432,6 +617,7 @@ class LegacySpell:
     warp_dir: int = 0
     raw_type: int = 0
     raw_data: tuple[int, int, int] = (0, 0, 0)
+    lost: list[Lost] = field(default_factory=list)
 
 
 @dataclass
@@ -454,11 +640,16 @@ class LegacyResource:
     respawn_ms: int = 0
     walkthrough: bool = False
     animation: int = 0
+    lost: list[Lost] = field(default_factory=list)
+
+
+# Rows of BigSpells.bmp share one numbering with those of Spells.bmp. They start here
+BIG_SPELL_PICTURES = 1000
 
 
 @dataclass
 class LegacyAnimation:
-    """Canonical two-layer animation record (EO / CSDE / EW)."""
+    """Two pictures that move, below and above a character, with a sound."""
 
     index: int
     name: str
@@ -485,6 +676,13 @@ class LegacyClass:
     stats: dict[str, int] = field(default_factory=dict)
     base_hp: int = 100
     base_mp: int = 30
+    hp_per_level: int = 0
+    mp_per_level: int = 0
+    hp_regen_percent: int = 0  # Percent of max HP regained per Intersect regen tick (3 s)
+    mp_regen_percent: int = 0
+    points_per_level: int = 1
+    # Experience needed to go from level N to N+1. Empty = Intersect's own curve.
+    experience_to_next: dict[int, int] = field(default_factory=dict)
     spawn_map: int = 1
     spawn_x: int = 0
     spawn_y: int = 0
@@ -529,6 +727,7 @@ class AssetManifest:
     music: dict[str, str] = field(default_factory=dict)         # lower key (name or stem) -> filename in music/
     sounds: dict[str, str] = field(default_factory=dict)        # lower key (name or stem) -> filename in sounds/
     unconverted_midi: list[str] = field(default_factory=list)
+    has_audio: bool = True  # False: the user asked to leave sounds and music out
     warnings: list[str] = field(default_factory=list)
 
     def remap_tile(self, sheet_idx: int, tx: int, ty: int) -> TilesetSliceRef | None:
@@ -571,7 +770,7 @@ class AssetManifest:
         stem = Path(key).stem
         if stem in self.music:
             return self.music[stem]
-        if key.isdigit() and f"music{key}" in self.music:
+        if key.isdecimal() and f"music{key}" in self.music:
             return self.music[f"music{key}"]
         return ""
 
@@ -586,6 +785,44 @@ class AssetManifest:
         if stem in self.sounds:
             return self.sounds[stem]
         return ""
+
+
+class LossLog:
+    """Everything the converter saw but could not carry over, grouped by kind.
+
+    Nothing should disappear without an entry here: a designer needs to know what to
+    rebuild by hand, and where.
+    """
+
+    MAX_EXAMPLES = 12
+
+    def __init__(self) -> None:
+        self._entries: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def add(self, kind: str, reason: str, where: str = "", count: int = 1) -> None:
+        """Record ``count`` things of ``kind`` that were not converted, and why."""
+        entry = self._entries.setdefault(
+            (kind, reason), {"kind": kind, "reason": reason, "count": 0, "examples": []}
+        )
+        entry["count"] += count
+        if where and where not in entry["examples"] and len(entry["examples"]) < self.MAX_EXAMPLES:
+            entry["examples"].append(where)
+
+    def extend(self, other: "LossLog") -> None:
+        for e in other.entries():
+            self.add(e["kind"], e["reason"], count=e["count"])
+            for where in e["examples"]:
+                self.add(e["kind"], e["reason"], where, count=0)
+
+    def entries(self) -> list[dict[str, Any]]:
+        """Entries, largest first."""
+        return sorted(self._entries.values(), key=lambda e: (-e["count"], e["kind"], e["reason"]))
+
+    def count(self, kind: str) -> int:
+        return sum(e["count"] for e in self._entries.values() if e["kind"] == kind)
+
+    def __len__(self) -> int:
+        return len(self._entries)
 
 
 @dataclass
@@ -603,7 +840,28 @@ class LegacyProject:
     animations: dict[int, LegacyAnimation] = field(default_factory=dict)
     classes: dict[int, LegacyClass] = field(default_factory=dict)
     scripts: dict[str, str] = field(default_factory=dict)
+    switch_names: dict[int, str] = field(default_factory=dict)
+    variable_names: dict[int, str] = field(default_factory=dict)
+    tool_names: tuple[str, ...] = ()  # Tool number N is tool_names[N - 1]
+    max_level: int = 100
+    item_respawn_ms: int = 0  # Map item respawn delay (0 = Intersect default)
+    combat: CombatRules = DEFAULT_RULES
+    regen_in_combat: bool = False
+    menu_music: str = ""  # Track of the main menu, as the old client's settings name it
+    # Sounds that belong to the engine, not to a record: a hit, a player who gets hurt, a door
+    # that opens by itself, one that needs a key or a switch, a warp
+    hit_sound: str = ""
+    hurt_sound: str = ""
+    door_sound: str = ""
+    key_sound: str = ""
+    warp_sound: str = ""
+    weapon_sound_on_hit: bool = False  # A weapon's own sound plays with every hit
+    # Who goes to a map's boot point: players who left the game on that map, when they come back,
+    # and players who died on it
+    boot_after_logout: bool = False
+    boot_after_death: bool = False
     warnings: list[str] = field(default_factory=list)
+    losses: LossLog = field(default_factory=lambda: LossLog())
 
 
 @dataclass
@@ -619,7 +877,10 @@ class ConversionReport:
     asset_counts: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    # What was found in the source but not carried over: {kind, reason, count, examples}
+    not_converted: list[dict[str, Any]] = field(default_factory=list)
     verification_passed: bool = False
+    converter_version: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -627,10 +888,11 @@ class ConversionReport:
 
     def to_markdown(self) -> str:
         lines = [
-            f"# OpenEcliptic Conversion Report",
+            "# OpenEcliptic Conversion Report",
             "",
             f"- **Source:** `{self.source_dir}`",
             f"- **Output:** `{self.output_dir}`",
+            f"- **Converter:** `OpenEcliptic {self.converter_version}`",
             f"- **Detected Engine:** `{self.engine_family}` / `{self.engine_variant}`"
             + (f" ({self.version_guess})" if self.version_guess else ""),
             f"- **Verification:** `{'PASSED' if self.verification_passed else 'FAILED'}`",
@@ -642,12 +904,27 @@ class ConversionReport:
         lines.extend(["", "## Asset Counts"])
         for k, v in sorted(self.asset_counts.items()):
             lines.append(f"- **{k}:** {v}")
+        lines.extend(["", "## Left for you to rebuild", ""])
+        if self.engine_family == EngineFamily.UNKNOWN.value:
+            lines.append(
+                "Everything but the pictures and sounds, because the engine was not recognised."
+            )
+        elif self.not_converted:
+            lines.append("Found in the source, but not carried over:")
+            lines.append("")
+            for e in self.not_converted:
+                lines.append(f"- **{e['kind']}** ({e['count']}): {e['reason']}")
+                if e["examples"]:
+                    more = " …" if e["count"] > len(e["examples"]) else ""
+                    lines.append(f"  - {'; '.join(e['examples'])}{more}")
+        else:
+            lines.append("Nothing: everything found in the source was carried over.")
         if self.warnings:
             lines.extend(["", f"## Warnings ({len(self.warnings)})"])
             for w in self.warnings:
                 lines.append(f"- {w}")
         if self.errors:
             lines.extend(["", f"## Errors ({len(self.errors)})"])
-            for e in self.errors:
-                lines.append(f"- {e}")
+            for error in self.errors:
+                lines.append(f"- {error}")
         return "\n".join(lines) + "\n"

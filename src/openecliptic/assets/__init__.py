@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from openecliptic.assets.audio import (
@@ -80,6 +81,8 @@ def convert_assets(
     skip_audio: bool = False,
     max_assets: int | None = None,
     soundfont: Path | None = None,
+    keep_midi: bool = False,
+    progress: Callable[[str], None] = lambda message: None,
 ) -> AssetManifest:
     """Convert all graphics (and optionally audio) for a legacy project into Intersect layout.
 
@@ -93,6 +96,8 @@ def convert_assets(
         skip_audio: If True, skip music/sound conversion (graphics only).
         max_assets: Optional per-category cap for fast smoke tests; ``None`` converts losslessly.
         soundfont: Optional path to a `.sf2` soundfont for MIDI synthesis.
+        keep_midi: Leave MIDI music for later, because converting it can take minutes.
+        progress: Told about work that takes long, for example to print it.
 
     Returns:
         Populated ``AssetManifest`` with tileset remap metadata, sprite/item/paperdoll/animation
@@ -100,7 +105,7 @@ def convert_assets(
     """
     out_resources_dir = Path(out_resources_dir)
     out_resources_dir.mkdir(parents=True, exist_ok=True)
-    manifest = AssetManifest()
+    manifest = AssetManifest(has_audio=not skip_audio)
 
     mode, rgb = _resolve_color_key_args(transparency_mode, explicit_rgb, color_key)
 
@@ -121,6 +126,8 @@ def convert_assets(
             manifest,
             max_assets=max_assets,
             soundfont=soundfont,
+            keep_midi=keep_midi,
+            progress=progress,
         )
 
     return manifest

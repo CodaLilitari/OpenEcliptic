@@ -21,22 +21,17 @@ from openecliptic.intersect.schema import (
     json_guid,
     sql_guid,
 )
-from openecliptic.intersect.writer import (
-    ALL_INTERSECT_LAYERS,
-    VALID_MAP_ATTRIBUTE_TYPES,
-    VerificationResult,
-    build_client_config,
-    build_server_config,
-    verify_gamedata_db,
-    write_intersect_project,
-)
+from openecliptic.intersect.config import build_client_config, build_server_config
+from openecliptic.intersect.maps import VALID_MAP_ATTRIBUTE_TYPES
+from openecliptic.intersect.verify import VerificationResult, verify_gamedata_db
+from openecliptic.intersect.writer import OutputExistsError, write_intersect_project
 
 __all__ = [
-    "ALL_INTERSECT_LAYERS",
     "EF_PRODUCT_VERSION",
     "GAME_MIGRATION_IDS",
     "GAME_TABLES",
     "JSON_GUID_EMPTY",
+    "OutputExistsError",
     "PickleHeaderInfo",
     "SQL_GUID_EMPTY",
     "VALID_MAP_ATTRIBUTE_TYPES",

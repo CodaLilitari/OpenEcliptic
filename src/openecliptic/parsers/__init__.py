@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..ir import EngineFamily, EngineProfile, EngineVariant, LegacyProject
+from .engine_rules import apply_engine_rules
 from .family_a import parse_family_a
 from .family_b import parse_family_b
 from .family_c import parse_family_c
@@ -33,15 +34,20 @@ def parse_legacy_project(
         resolved_profile = detect_engine(Path(path), variant_override=variant_override)
     else:
         resolved_profile = profile
-    if resolved_profile.family == EngineFamily.FAMILY_A:
-        return parse_family_a(resolved_profile)
-    if resolved_profile.family == EngineFamily.FAMILY_B:
-        return parse_family_b(resolved_profile)
-    if resolved_profile.family == EngineFamily.FAMILY_C:
-        return parse_family_c(resolved_profile)
+    parsers = {
+        EngineFamily.FAMILY_A: parse_family_a,
+        EngineFamily.FAMILY_B: parse_family_b,
+        EngineFamily.FAMILY_C: parse_family_c,
+    }
+    parser = parsers.get(resolved_profile.family)
+    if parser is not None:
+        project = parser(resolved_profile)
+        apply_engine_rules(project)
+        return project
 
     project = LegacyProject(profile=resolved_profile, game_name=resolved_profile.root_dir.name)
     project.warnings.append(
-        f"Unrecognized legacy engine family at {resolved_profile.root_dir}; no records parsed."
+        "The engine of this game was not recognised, so only its pictures and sounds can be "
+        "converted. If you know which engine it uses, name it with --family."
     )
     return project

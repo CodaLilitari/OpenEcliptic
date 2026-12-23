@@ -14,16 +14,10 @@ from PIL import Image
 
 from openecliptic.intersect.lz4pickler import unpickle_string
 from openecliptic.intersect.schema import (
-    EF_PRODUCT_VERSION,
-    GAME_MIGRATION_IDS,
     RESERVED_RESOURCE_STATE_GUIDS,
     SQL_GUID_EMPTY,
 )
-from openecliptic.intersect.writer import (
-    VALID_MAP_ATTRIBUTE_TYPES,
-    verify_gamedata_db,
-    write_intersect_project,
-)
+from openecliptic.intersect import verify_gamedata_db, write_intersect_project
 from openecliptic.ir import (
     AssetManifest,
     EngineFamily,
@@ -48,7 +42,6 @@ from openecliptic.ir import (
     LegacyTileLayer,
     SpellKind,
     TileAttrType,
-    TilesetSliceRef,
 )
 
 
@@ -501,8 +494,9 @@ class TestIntersectWriter(unittest.TestCase):
                 c1.close()
                 c2.close()
 
-    def test_non_planar_map_grid_severing(self) -> None:
-        # Build a 3-map cycle: 1 -> right -> 2 -> down -> 3 -> left -> 1 (impossible planar!)
+    def test_links_that_fit_no_flat_grid_become_edge_warps(self) -> None:
+        # A cycle of 3 maps: 1 -> right -> 2 -> down -> 3 -> right -> 1. Intersect lays its maps
+        # out on a flat grid, so one of the links has to become a row of warps.
         profile = EngineProfile(
             family=EngineFamily.FAMILY_A,
             variant=EngineVariant.PLAYERWORLDS_142,
@@ -512,15 +506,36 @@ class TestIntersectWriter(unittest.TestCase):
         m1 = LegacyMap(index=1, name="M1", width=15, height=12, right=2, left=3)
         m2 = LegacyMap(index=2, name="M2", width=15, height=12, left=1, down=3)
         m3 = LegacyMap(index=3, name="M3", width=15, height=12, up=2, right=1)
+        for m in (m1, m2, m3):
+            m.tiles = [LegacyTile(x=x, y=y) for y in range(m.height) for x in range(m.width)]
         proj = LegacyProject(profile=profile, maps={1: m1, 2: m2, 3: m3})
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "planar"
             report = write_intersect_project(proj, AssetManifest(), out, verify=True)
             self.assertTrue(report.verification_passed, f"Errors: {report.errors}")
-            self.assertTrue(any("non-planar" in w for w in report.warnings))
+            self.assertTrue(any("edge tile(s) warp" in w for w in report.warnings))
 
-    def test_empty_project_and_dimension_clamping_and_zero_based_assets(self) -> None:
-        # Oversized map > 64 + 0-based Family A/B pic=0 & sprite=0
+            conn = sqlite3.connect(str(out / "Server" / "resources" / "gamedata.db"))
+            try:
+                links, warps = 0, set()
+                names = dict(conn.execute('SELECT LOWER("Id"), "Name" FROM "Maps"'))
+                for name, blob, *sides in conn.execute(
+                    'SELECT "Name", "Attributes", "Up", "Down", "Left", "Right" FROM "Maps"'
+                ):
+                    links += sum(side != SQL_GUID_EMPTY for side in sides)
+                    for column in json.loads(unpickle_string(blob)):
+                        for cell in filter(None, column):
+                            if "MapWarpAttribute" in cell["$type"]:
+                                warps.add((name, names[cell["MapId"]]))
+            finally:
+                conn.close()
+            # Every one of the 3 connections works in both directions, one way or the other
+            self.assertEqual(links + len(warps), 6)
+            self.assertEqual(warps, {(b, a) for a, b in warps})
+            self.assertEqual(len(warps), 2)
+
+    def test_big_map_is_cut_into_pieces_and_zero_based_assets(self) -> None:
+        # Intersect maps have 64 tiles a side at most. Families A and B count pictures from 0.
         profile = EngineProfile(
             family=EngineFamily.FAMILY_A,
             variant=EngineVariant.MS303,
@@ -546,7 +561,11 @@ class TestIntersectWriter(unittest.TestCase):
                     y=5,
                     layers={"Ground": LegacyTileLayer(tileset=0, tile_x=1, tile_y=0, raw_tile_index=1)},
                 ),
-                LegacyTile(x=75, y=65),  # clipped beyond 64x64
+                LegacyTile(
+                    x=75,
+                    y=65,
+                    layers={"Ground": LegacyTileLayer(tileset=0, tile_x=2, tile_y=0, raw_tile_index=2)},
+                ),
             ],
         )
         proj = LegacyProject(
@@ -561,10 +580,11 @@ class TestIntersectWriter(unittest.TestCase):
                 proj, manifest, out, compress_maps=False, verify=True
             )
             self.assertTrue(report.verification_passed, f"Errors: {report.errors}")
-            self.assertEqual(report.metadata["intersect_map_width"], 64)
-            self.assertEqual(report.metadata["intersect_map_height"], 64)
-            self.assertTrue(any("exceed Intersect's maximum 64x64" in w for w in report.warnings))
-            self.assertTrue(any("Clipped 1 tile" in w for w in report.warnings))
+            width = report.metadata["intersect_map_width"]
+            height = report.metadata["intersect_map_height"]
+            self.assertLessEqual(max(width, height), 64)
+            self.assertEqual((80 % width, 70 % height), (0, 0), "no piece should have a gap")
+            self.assertTrue(any("cut into pieces" in w for w in report.warnings))
 
             conn = sqlite3.connect(str(out / "Server" / "resources" / "gamedata.db"))
             conn.row_factory = sqlite3.Row
@@ -572,8 +592,18 @@ class TestIntersectWriter(unittest.TestCase):
                 self.assertEqual(conn.execute('SELECT "Icon" FROM "Items"').fetchone()["Icon"], "0.png")
                 self.assertEqual(conn.execute('SELECT "Sprite" FROM "Npcs"').fetchone()["Sprite"], "0.png")
                 # Uncompressed K4os header 0x00 check
-                td = conn.execute('SELECT "TileData" FROM "Maps"').fetchone()["TileData"]
-                self.assertEqual(td[0], 0x00)
+                pieces = conn.execute('SELECT "Name", "TileData" FROM "Maps"').fetchall()
+                self.assertEqual({r["Name"] for r in pieces}, {"Huge World"})
+                self.assertEqual({r["TileData"][0] for r in pieces}, {0x00})
+                # Both tiles are still there, at their place within a piece
+                found = set()
+                for row in pieces:
+                    ground = json.loads(unpickle_string(row["TileData"]))["Ground"]
+                    for x, column in enumerate(ground):
+                        for y, cell in enumerate(column):
+                            if cell:
+                                found.add((x, y, cell["X"]))
+                self.assertEqual(found, {(5, 5, 1), (75 % width, 65 % height, 2)})
             finally:
                 conn.close()
 
@@ -624,7 +654,7 @@ class TestIntersectWriter(unittest.TestCase):
             (
                 "eo30",
                 repo_root / "archives" / "engines" / "eclipseorigins_3.0",
-                [],  # includes real audio conversion & verification
+                ["--keep-midi"],  # includes real audio conversion & verification
                 {"maps": 5, "items": 9, "npcs": 4, "shops": 2, "spells": 3, "resources": 2, "animations": 8},
             ),
             (
@@ -776,10 +806,11 @@ class TestIntersectWriter(unittest.TestCase):
                 self.assertEqual(json.loads(sp_map["Mana Restore"]["VitalDiff"]), [0, -25])
                 self.assertEqual(sp_map["Warp East"]["Warp_Dir"], 4)
 
-                # 3. M2Anim/FAnim/F2Anim tiles routed into Mask 2 / Fringe 2
+                # 3. A second frame lands on the layer of the first one: M2Anim belongs to Mask 2,
+                #    FAnim to Fringe and F2Anim to Fringe 2
                 td = json.loads(unpickle_string(conn.execute('SELECT "TileData" FROM "Maps"').fetchone()["TileData"]))
                 self.assertEqual(td["Mask 2"][1][1]["X"], 2)
-                self.assertEqual(td["Fringe 2"][1][1]["X"], 3)
+                self.assertEqual(td["Fringe 1"][1][1]["X"], 3)
                 self.assertEqual(td["Fringe 2"][2][1]["X"], 4)
 
                 # Corrupt ConditionLists.Lists to raw array [] -> verify_gamedata_db MUST fail!

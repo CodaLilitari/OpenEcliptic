@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 
@@ -12,7 +13,8 @@ def read_ini_file(path: Path) -> dict[str, dict[str, str]]:
     - Windows-1252 / Latin-1 characters
     - ``;`` and ``//`` comment lines and stray blank/prose lines (e.g. PW Data.ini)
     - Spaces around ``=`` and numeric values with leading spaces from VB6 ``STR()``
-    - Duplicate section headers (merged in order, later keys win)
+    - One pair of quotes around a value is not part of it
+    - Duplicate sections and keys: the first one wins, as in ``GetPrivateProfileString``
     """
     sections: dict[str, dict[str, str]] = {}
     current_section = ""
@@ -34,8 +36,10 @@ def read_ini_file(path: Path) -> dict[str, dict[str, str]]:
             key, val = line.split("=", 1)
             key_clean = key.strip().lower()
             val_clean = val.strip()
+            if len(val_clean) >= 2 and val_clean[0] == val_clean[-1] and val_clean[0] in "\"'":
+                val_clean = val_clean[1:-1]
             if key_clean:
-                sections.setdefault(current_section, {})[key_clean] = val_clean
+                sections.setdefault(current_section, {}).setdefault(key_clean, val_clean)
     return sections
 
 
@@ -48,28 +52,41 @@ def ini_str(
     return sec.get(key.lower(), default)
 
 
+_VAL_RE = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][+-]?\d{1,3})?")
+
+
+def vb_val(text: str) -> float:
+    """VB6 ``Val()``: read the number a string starts with, ignoring spaces. No number is 0."""
+    match = _VAL_RE.match("".join(text.split()))
+    if match is None:
+        return 0.0
+    try:
+        return float(match.group().lower().replace("d", "e"))
+    except (ValueError, OverflowError):
+        return 0.0
+
+
 def ini_int(
     ini: dict[str, dict[str, str]], section: str, key: str, default: int = 0
 ) -> int:
+    """Integer value of a key, read the way the engines do (``Val(GetVar(...))``).
+
+    ``default`` applies when the key is missing or empty, or when its text has no number in it.
+    """
     val = ini_str(ini, section, key, "").strip()
-    if not val:
+    if not val or _VAL_RE.match("".join(val.split())) is None:
         return default
-    try:
-        return int(float(val))
-    except ValueError:
-        return default
+    number = vb_val(val)
+    return int(number) if abs(number) < 2**63 else default
 
 
 def ini_float(
     ini: dict[str, dict[str, str]], section: str, key: str, default: float = 0.0
 ) -> float:
     val = ini_str(ini, section, key, "").strip()
-    if not val:
+    if not val or _VAL_RE.match("".join(val.split())) is None:
         return default
-    try:
-        return float(val)
-    except ValueError:
-        return default
+    return vb_val(val)
 
 
 def find_child_ci(parent: Path, name: str) -> Path | None:
@@ -105,7 +122,7 @@ def extract_numeric_id(filename: str) -> int | None:
     stem = Path(filename).stem
     digits = ""
     for ch in reversed(stem):
-        if ch.isdigit():
+        if ch.isdecimal():
             digits = ch + digits
         else:
             break

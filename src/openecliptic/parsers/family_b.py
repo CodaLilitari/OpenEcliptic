@@ -26,9 +26,18 @@ from ..ir import (
     SpellKind,
     TileAttrType,
 )
-from .family_a import LAYER_NAMES_9, _is_map_populated, _load_scripts, _normalize_legacy_drop_chance
+from .engine_rules import add_spell_effect
+from .family_a import (
+    BOW,
+    ELEMENTS,
+    LAYER_NAMES_9,
+    _apply_mirage_potion,
+    _is_map_populated,
+    _load_scripts,
+    _normalize_legacy_drop_chance,
+)
 from .ini_utils import extract_numeric_id, find_child_ci, ini_int, ini_str, read_ini_file
-from .vb6_binary import VB6Reader, find_2d_dyn_array_descriptors
+from .vb6_binary import VB6Reader
 
 # Eclipse Evolution 2.7 / Eclipse Stable TILE_TYPE_* enum (0..31)
 _FAMILY_B_TILE_ATTR_MAP: dict[int, TileAttrType] = {
@@ -61,8 +70,17 @@ _FAMILY_B_TILE_ATTR_MAP: dict[int, TileAttrType] = {
     28: TileAttrType.ROOF,
     29: TileAttrType.ROOF_BLOCK,
     30: TileAttrType.ONCLICK,
-    31: TileAttrType.OTHER,
+    31: TileAttrType.TRAP,  # TILE_TYPE_LOWER_STAT
 }
+
+# Eclipse Evolution gained a "two-handed" item type in 2.5, which moved every later number by one
+OLD_ITEM_TYPE_VARIANTS = frozenset(
+    {
+        EngineVariant.TOTAL_ECLIPSE_10,
+        EngineVariant.ECLIPSE_EVOLUTION_10,
+        EngineVariant.ECLIPSE_EVOLUTION_24,
+    }
+)
 
 
 def _decode_family_b_tile_attr(
@@ -77,7 +95,7 @@ def _decode_family_b_tile_attr(
 ) -> LegacyTileAttr:
     kind = _FAMILY_B_TILE_ATTR_MAP.get(raw_type, TileAttrType.OTHER)
     if variant == EngineVariant.EIGHT_DESTINIES and raw_type == 21:
-        kind = TileAttrType.OTHER  # TILE_TYPE_ARROWPASS
+        kind = TileAttrType.ARROW_PASS  # Stops players, lets arrows through
     attr = LegacyTileAttr(
         kind=kind,
         raw_type=raw_type,
@@ -89,7 +107,7 @@ def _decode_family_b_tile_attr(
     elif kind == TileAttrType.ITEM:
         attr.item_id, attr.item_amount = d1, max(1, d2) if d1 > 0 else d2
     elif kind == TileAttrType.KEY:
-        attr.item_id, attr.take_item = d1, bool(d2)
+        attr.item_id, attr.take_item = d1, d2 == 1
     elif kind == TileAttrType.KEY_OPEN:
         attr.target_x, attr.target_y = d1, d2
         if s1:
@@ -98,22 +116,37 @@ def _decode_family_b_tile_attr(
         attr.shop_id = d1
     elif kind == TileAttrType.SOUND:
         attr.sound_file = s1
-    elif kind in (TileAttrType.SIGN, TileAttrType.NOTICE):
+    elif kind == TileAttrType.SIGN:
         attr.text_lines = [line for line in (s1, s2, s3) if line]
-        if kind == TileAttrType.NOTICE and s3:
-            attr.sound_file = s3
+    elif kind == TileAttrType.NOTICE:
+        attr.text_lines = [line for line in (s1, s2) if line]
+        attr.sound_file = s3
     elif kind in (TileAttrType.SCRIPTED, TileAttrType.ONCLICK):
         attr.script_id = d1
     elif kind == TileAttrType.NPC_SPAWN:
-        attr.npc_slot = d1
-        attr.npc_dir = d2
+        # modNPCSpawn.bas SpawnAttributeNpc: Data1 = NPC, Data2 = how many, Data3 = radius
+        attr.spawn_npc, attr.spawn_count, attr.target_x = d1, d2, d3
+    elif kind == TileAttrType.TRAP:
+        attr.damage, attr.mana_damage = max(0, d1), max(0, d2)
+        attr.text_lines = [s1] if s1 else []
+    elif kind == TileAttrType.CLASS_BLOCK:
+        # Compared with the 0-based class number; LegacyProject.classes counts from 1
+        attr.class_ids = tuple(sorted({d + 1 for d in (d1, d2, d3) if d >= 0}))
+    elif kind == TileAttrType.CLASS_CHANGE:
+        attr.class_ids = (d1 + 1, d2 + 1 if d2 > -1 else 0)
+    elif kind == TileAttrType.SPRITE_CHANGE:
+        attr.item_id, attr.item_amount = d2, d3  # Price; the new sprite is raw_data[0]
+    elif kind == TileAttrType.HOUSE:
+        attr.item_id, attr.item_amount = d1, d2
     return attr
 
 
 def _classify_family_b_item_type(
-    raw_type: int, variant: EngineVariant
+    raw_type: int, variant: EngineVariant, *, old_numbering: bool = False
 ) -> tuple[ItemKind, EquipSlot, bool]:
     """Return (ItemKind, EquipSlot, is_two_handed)."""
+    if old_numbering and raw_type >= 2:
+        raw_type += 1  # Same list as below, before "two-handed" was inserted as type 2
     if variant == EngineVariant.EIGHT_DESTINIES:
         mapping: dict[int, tuple[ItemKind, EquipSlot, bool]] = {
             0: (ItemKind.NONE, EquipSlot.NONE, False),
@@ -345,6 +378,7 @@ def _parse_family_b_item(data: bytes, iid: int, variant: EngineVariant) -> Legac
 
     lvl_req = 0
     price = 0
+    elements = 0
     stackable = False
     bound = False
     two_handed_flag = False
@@ -357,9 +391,7 @@ def _parse_family_b_item(data: bytes, iid: int, variant: EngineVariant) -> Legac
         lvl_req = r.long_or(0)
         cls_req = r.long_or(0)
         acc_req = r.byte_or(0)
-        # 16 elemental Longs (FireSTR..DarkDEF)
-        for _ in range(16):
-            r.long_or(0)
+        elements = sum(r.long_or(0) != 0 for _ in range(16))  # FireSTR..DarkDEF
         add_hp = r.long_or(0)
         add_mp = r.long_or(0)
         add_sp = r.long_or(0)
@@ -409,7 +441,10 @@ def _parse_family_b_item(data: bytes, iid: int, variant: EngineVariant) -> Legac
         bound = r.byte_or(0) != 0
         two_handed_flag = r.long_or(0) != 0
 
-    kind, slot, two_handed_by_type = _classify_family_b_item_type(raw_type, variant)
+    old_numbering = is_ee10 or variant in OLD_ITEM_TYPE_VARIANTS
+    kind, slot, two_handed_by_type = _classify_family_b_item_type(
+        raw_type, variant, old_numbering=old_numbering
+    )
     item = LegacyItem(
         index=iid,
         name=name,
@@ -447,43 +482,27 @@ def _parse_family_b_item(data: bytes, iid: int, variant: EngineVariant) -> Legac
             if v
         },
         level_req=lvl_req,
-        class_req=cls_req,
+        class_req=cls_req + 1 if cls_req > -1 else 0,  # -1 = any class, otherwise 0-based
         access_req=acc_req,
         raw_type=raw_type,
         raw_data=(d1, d2, d3),
+        lost=[ELEMENTS] if elements else [],
     )
 
     if slot == EquipSlot.WEAPON:
         item.damage = d2
+        if d3 > 0:  # The number of an arrow (Arrows.ini)
+            item.lost.append(BOW)
+    elif slot in (EquipSlot.RING, EquipSlot.NECKLACE) and not is_ed:
+        # GetPlayerDamage adds a ring's and necklace's Data2 to the hit, not to protection.
+        # Half of the Attack stat reaches the hit (engine_rules.py), so give twice the amount.
+        if d2:
+            item.stat_bonuses["strength"] = item.stat_bonuses.get("strength", 0) + 2 * d2
     elif slot != EquipSlot.NONE:
         item.defense = d2
     elif kind == ItemKind.CONSUMABLE:
-        if is_ed:
-            if raw_type == 6:
-                item.add_hp = item.add_hp or d1
-            elif raw_type == 7:
-                item.add_mp = item.add_mp or d1
-            elif raw_type == 8:
-                item.add_sp = item.add_sp or d1
-            elif raw_type == 9:
-                item.add_hp = -abs(d1)
-            elif raw_type == 10:
-                item.add_mp = -abs(d1)
-            elif raw_type == 11:
-                item.add_sp = -abs(d1)
-        else:
-            if raw_type == 9:
-                item.add_hp = item.add_hp or d1
-            elif raw_type == 10:
-                item.add_mp = item.add_mp or d1
-            elif raw_type == 11:
-                item.add_sp = item.add_sp or d1
-            elif raw_type == 12:
-                item.add_hp = -abs(d1)
-            elif raw_type == 13:
-                item.add_mp = -abs(d1)
-            elif raw_type == 14:
-                item.add_sp = -abs(d1)
+        first_potion = 6 if is_ed else (8 if old_numbering else 9)
+        _apply_mirage_potion(item, raw_type - first_potion + 5, d1)
     elif kind == ItemKind.SPELL:
         item.teach_spell = d1
     return item
@@ -504,21 +523,20 @@ def _parse_family_b_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
         rng = r.byte_or(0)
         str_v = r.long_or(0)
         def_v = r.long_or(0)
-        for _ in range(16):
-            r.long_or(0)
+        elements = sum(r.long_or(0) != 0 for _ in range(16))
         spd_v = r.long_or(0)
         mag_v = r.long_or(0)
         big = r.long_or(0)
         max_hp = r.long_or(0)
         exp_v = r.long_or(0)
-        _spawn_time = r.long_or(0)
+        spawn_time = r.long_or(0)
         drop_slots = 30 if len(data) >= 1000 else 20
         drops: list[LegacyNpcDrop] = []
         for _ in range(drop_slots):
             d_item = r.long_or(0)
             d_val = r.long_or(0)
             d_chance = r.long_or(0)
-            if d_item > 0 and d_chance > 0:
+            if d_item > 0 and d_chance >= 0:
                 drops.append(
                     LegacyNpcDrop(
                         item_id=d_item,
@@ -536,10 +554,12 @@ def _parse_family_b_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
             behavior=behavior,
             range=rng,
             max_hp=max_hp,
-            damage=max(1, str_v),
+            damage=str_v,
             exp=exp_v,
             stats={"strength": str_v, "defense": def_v, "speed": spd_v, "magic": mag_v},
             drops=drops,
+            spawn_time=spawn_time,
+            lost=[ELEMENTS] if elements else [],
         )
 
     # Standard EE 1.0 / 2.7 / 2.8 / Eclipse Stable (286B or 287B)
@@ -555,13 +575,13 @@ def _parse_family_b_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
     big = r.long_or(0)
     max_hp = r.long_or(0)
     exp_v = r.long_or(0)
-    _spawn_time = r.long_or(0)
+    spawn_time = r.long_or(0)
     drops = []
     for _ in range(10):
         d_item = r.long_or(0)
         d_val = r.long_or(0)
         d_chance = r.long_or(0)
-        if d_item > 0 and d_chance > 0:
+        if d_item > 0 and d_chance >= 0:
             drops.append(
                 LegacyNpcDrop(
                     item_id=d_item,
@@ -569,7 +589,7 @@ def _parse_family_b_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
                     chance=_normalize_legacy_drop_chance(d_chance),
                 )
             )
-    _element = r.long_or(0)
+    element = r.long_or(0)
     sprite_size = r.byte_or(0)
     return LegacyNpc(
         index=nid,
@@ -582,10 +602,12 @@ def _parse_family_b_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
         behavior=behavior,
         range=rng,
         max_hp=max_hp,
-        damage=max(1, str_v),
+        damage=str_v,
         exp=exp_v,
         stats={"strength": str_v, "defense": def_v, "speed": spd_v, "magic": mag_v},
         drops=drops,
+        spawn_time=spawn_time,
+        lost=[ELEMENTS] if element else [],
     )
 
 
@@ -630,6 +652,7 @@ def _parse_family_b_shop(data: bytes, sid: int, variant: EngineVariant) -> Legac
             join_say=join_say,
             leave_say=leave_say,
             fixes_items=fixes,
+            buys_items=False,  # Selling to shops came with Eclipse Evolution 2.7
             trades=trades,
         )
 
@@ -672,7 +695,8 @@ def _parse_family_b_shop(data: bytes, sid: int, variant: EngineVariant) -> Legac
     )
 
 
-def _parse_family_b_spell(data: bytes, spid: int, variant: EngineVariant) -> LegacySpell | None:
+def _parse_family_b_spell(project: LegacyProject, data: bytes, spid: int) -> LegacySpell | None:
+    variant = project.profile.variant
     r = VB6Reader(data)
     name = r.fixed_str_or(20)
     if not name:
@@ -684,37 +708,40 @@ def _parse_family_b_spell(data: bytes, spid: int, variant: EngineVariant) -> Leg
     raw_type = r.long_or(0)
     d1 = r.long_or(0)
 
+    elements = 0
     if variant == EngineVariant.EIGHT_DESTINIES or len(data) == 101:
-        for _ in range(8):
-            r.long_or(0)  # FireSTR..DarkSTR
+        elements = sum(r.long_or(0) != 0 for _ in range(8))  # FireSTR..DarkSTR
 
     d2 = r.long_or(0)
     d3 = r.long_or(0)
     rng = r.byte_or(0)
     spell_anim = r.long_or(0)
-    spell_time = r.long_or(0)
-    _spell_done = r.long_or(0)
+    frame_ms = r.long_or(0)
+    repeats = r.long_or(0)
     ae = r.long_or(0)
-    _big = r.long_or(0)
-    _element = r.long_or(0)
+    big = r.long_or(0)
+    element = r.long_or(0)
 
-    return LegacySpell(
+    spell = LegacySpell(
         index=spid,
         name=name,
         sound=f"magic{snd_id}.wav" if snd_id > 0 else "",
         kind=_classify_family_b_spell_type(raw_type),
         mp_cost=mp_cost,
         level_req=lvl_req,
-        class_req=cls_req,
+        class_req=cls_req,  # 0 = any class, otherwise 1-based
+        access_req=1 if lvl_req <= 0 else 0,  # Level 0 marks a spell only staff can learn
         vital_delta=d1,
-        range=rng,
+        # AE is a switch: the spell then hits everything within Range of the caster
+        range=0 if ae else rng,
         is_aoe=ae != 0,
-        aoe_radius=ae,
-        spell_anim=spell_anim,
-        interval_ms=spell_time,
+        aoe_radius=rng if ae else 0,
         raw_type=raw_type,
         raw_data=(d1, d2, d3),
+        lost=[ELEMENTS] if elements or element else [],
     )
+    add_spell_effect(project, spell, spell_anim, frame_ms, repeats, big=big != 0)
+    return spell
 
 
 def parse_family_b(profile: EngineProfile) -> LegacyProject:
@@ -773,6 +800,15 @@ def parse_family_b(profile: EngineProfile) -> LegacyProject:
     # Items
     items_dir = find_child_ci(srv, "Items")
     if items_dir is not None and items_dir.is_dir():
+        if profile.variant not in OLD_ITEM_TYPE_VARIANTS and any(
+            p.stat().st_size == 250 for p in items_dir.iterdir() if p.suffix.lower() == ".dat"
+        ):
+            project.warnings.append(
+                "These item files are 250 bytes, a size both Eclipse Evolution 2.4 and 2.5 beta "
+                "write, and the two number item types differently. Read as 2.5 beta. If armor "
+                "comes out as two-handed weapons, run again with "
+                "--family eclipse_evolution_2.4."
+            )
         for p in sorted(items_dir.iterdir()):
             if not p.is_file() or p.suffix.lower() != ".dat":
                 continue
@@ -795,6 +831,19 @@ def parse_family_b(profile: EngineProfile) -> LegacyProject:
             npc = _parse_family_b_npc(p.read_bytes(), nid, profile.variant)
             if npc is not None:
                 project.npcs[nid] = npc
+                if npc.spawn_time in (1, 2):
+                    project.losses.add(
+                        "Day or night monster",
+                        "Intersect monsters are out around the clock.",
+                        f"{npc.name} ({'day' if npc.spawn_time == 1 else 'night'} only)",
+                    )
+                if npc.behavior == 5:  # NPC_BEHAVIOR_SCRIPTED: SpawnSecs holds the script number
+                    project.losses.add(
+                        "NPC script",
+                        "Server scripts (Scripts/Main) have to be rebuilt as events.",
+                        f"{npc.name}: script {npc.spawn_secs}",
+                    )
+                    npc.spawn_secs = 0
 
     # Shops
     shops_dir = find_child_ci(srv, "Shops")
@@ -818,7 +867,7 @@ def parse_family_b(profile: EngineProfile) -> LegacyProject:
             spid = extract_numeric_id(p.name)
             if spid is None:
                 continue
-            spell = _parse_family_b_spell(p.read_bytes(), spid, profile.variant)
+            spell = _parse_family_b_spell(project, p.read_bytes(), spid)
             if spell is not None:
                 project.spells[spid] = spell
 

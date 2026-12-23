@@ -1,4 +1,8 @@
-"""Family A parsers: Mirage Source 3.0.3, PlayerWorlds 1.4.2, Midgard Classic, Konfuze, & Elysium Diamond."""
+"""Family A parsers: Mirage Source 3.0.3, PlayerWorlds 1.4.2, Midgard Classic, Konfuze, & Elysium Diamond.
+
+These parsers read files only. Values the servers compute in code (NPC health, level curves,
+start positions) are filled in afterwards by ``engine_rules``.
+"""
 
 from __future__ import annotations
 
@@ -23,11 +27,19 @@ from ..ir import (
     LegacyTile,
     LegacyTileAttr,
     LegacyTileLayer,
+    Lost,
     SpellKind,
     TileAttrType,
 )
+from .engine_rules import add_spell_effect
 from .ini_utils import extract_numeric_id, find_child_ci, ini_int, ini_str, read_ini_file
 from .vb6_binary import VB6Reader, find_2d_dyn_array_descriptors
+
+# What records of the Elysium and Eclipse line hold but no rule carries over (LegacyItem.lost)
+BOW: Lost = (
+    "Bow", "It shoots arrows in the original. Give it a projectile in Intersect's item editor.", ""
+)
+ELEMENTS: Lost = ("Elemental power", "Intersect knows no elements. Damage ignores it.", "")
 
 # 9-layer names shared by Konfuze Debugged, Elysium Diamond, and Family B
 LAYER_NAMES_9 = (
@@ -70,7 +82,9 @@ _ELYSIUM_TILE_ATTR_MAP: dict[int, TileAttrType] = {
     20: TileAttrType.WALKABLE,
 }
 
-# MS 3.0.3 / PlayerWorlds TileType enum
+# MS 3.0.3 TileType enum (modTypes.bas TILE_TYPE_*), plus the two types Midgard added.
+# Midgard has no source; its map editor's options are Blocked, Warp, Item, NpcAvoid, Key,
+# KeyOpen, Heal and Kill, and its server tests for types 1 to 8.
 _MS3_TILE_ATTR_MAP: dict[int, TileAttrType] = {
     0: TileAttrType.WALKABLE,
     1: TileAttrType.BLOCKED,
@@ -81,9 +95,20 @@ _MS3_TILE_ATTR_MAP: dict[int, TileAttrType] = {
     6: TileAttrType.KEY_OPEN,
     7: TileAttrType.HEAL,
     8: TileAttrType.KILL,
-    9: TileAttrType.SHOP,
-    10: TileAttrType.SIGN,
-    11: TileAttrType.SCRIPTED,
+}
+
+# PlayerWorlds 1.4.2, read from the tile checks in its compiled server:
+#   7 plays "pain" and subtracts Data1 HP, unless the armor in Data2 is worn
+#   8 plays "heal": "You feel completely rested and refreshed"
+#   10 is a second warp that plays "warp"
+#   11 stops movement like a wall and answers READSIGN with sign number Data1
+# Type 9 is the editor's "Set Sprite", which the 1.4.2 server never tests for.
+_PLAYERWORLDS_TILE_ATTR_MAP: dict[int, TileAttrType] = {
+    **{k: v for k, v in _MS3_TILE_ATTR_MAP.items() if k <= 6},
+    7: TileAttrType.TRAP,
+    8: TileAttrType.HEAL,
+    10: TileAttrType.WARP,
+    11: TileAttrType.SIGN,
 }
 
 
@@ -97,8 +122,16 @@ def _decode_family_a_tile_attr(
     s3: str = "",
     *,
     is_elysium: bool = False,
+    variant: EngineVariant | None = None,
+    signs: dict[int, list[str]] | None = None,
 ) -> LegacyTileAttr:
-    table = _ELYSIUM_TILE_ATTR_MAP if is_elysium else _MS3_TILE_ATTR_MAP
+    is_playerworlds = variant == EngineVariant.PLAYERWORLDS_142
+    if is_elysium:
+        table = _ELYSIUM_TILE_ATTR_MAP
+    elif is_playerworlds:
+        table = _PLAYERWORLDS_TILE_ATTR_MAP
+    else:
+        table = _MS3_TILE_ATTR_MAP
     kind = table.get(raw_type, TileAttrType.OTHER)
     attr = LegacyTileAttr(
         kind=kind,
@@ -108,20 +141,33 @@ def _decode_family_a_tile_attr(
     )
     if kind == TileAttrType.WARP or kind == TileAttrType.ARENA:
         attr.warp_map, attr.warp_x, attr.warp_y = d1, d2, d3
+        if is_playerworlds and raw_type == 10:
+            attr.sound_file = "warp.wav"
     elif kind == TileAttrType.ITEM:
         attr.item_id, attr.item_amount = d1, max(1, d2) if d1 > 0 else d2
     elif kind == TileAttrType.KEY:
-        attr.item_id, attr.take_item = d1, bool(d2)
+        attr.item_id, attr.take_item = d1, d2 == 1
     elif kind == TileAttrType.KEY_OPEN:
         attr.target_x, attr.target_y = d1, d2
         if s1:
             attr.text_lines = [s1]
+    elif kind == TileAttrType.TRAP:
+        attr.damage, attr.safe_item = d1, d2
+        attr.sound_file = "pain.wav"
     elif kind == TileAttrType.SHOP:
         attr.shop_id = d1
     elif kind == TileAttrType.SOUND:
         attr.sound_file = s1
+    elif kind == TileAttrType.CLASS_BLOCK:
+        attr.class_ids = tuple(sorted({d for d in (d1, d2, d3) if d > 0}))
+    elif kind == TileAttrType.CLASS_CHANGE:
+        attr.class_ids = (d1, max(0, d2))  # (new class, class required to change; 0 = any)
+    elif kind == TileAttrType.SPRITE_CHANGE:
+        attr.item_id, attr.item_amount = d2, d3  # Price; the new sprite is raw_data[0]
+    elif kind == TileAttrType.SIGN and is_playerworlds:
+        attr.text_lines = list((signs or {}).get(d1, []))
     elif kind in (TileAttrType.SIGN, TileAttrType.NOTICE):
-        attr.text_lines = [line for line in (s1, s2, s3) if line]
+        attr.text_lines = [line for line in (s1, s2, s3 if kind == TileAttrType.SIGN else "") if line]
         if kind == TileAttrType.NOTICE and s3:
             attr.sound_file = s3
     elif kind == TileAttrType.SCRIPTED:
@@ -165,16 +211,18 @@ def _classify_ms3_spell_type(raw_type: int, is_elysium: bool = False) -> SpellKi
 
 
 def _normalize_legacy_drop_chance(raw_chance: int) -> float:
-    """Convert MS3/Elysium drop chance into a 0..100 percentage.
+    """Convert a 1-in-N drop chance into a 0..100 percentage.
 
-    In MS3/Elysium, ``DropChance`` is either ``0`` (never) or a ``1-in-N`` denominator
-    (``Int(Rnd * Chance) = 1``), so ``1`` = 100%, ``2`` = 50%, ``10`` = 10%.
+    Mirage, Elysium, Eclipse and Eclipse Origins 2/3 all roll
+    ``n = Int(Rnd * DropChance) + 1: If n = 1 Then`` drop. ``1`` is always, ``2`` is 50%,
+    ``10`` is 10%. ``0`` is also always, because ``Int(0) + 1`` is 1. A negative chance can
+    only succeed when ``Rnd`` returns exactly 0, which is as good as never.
     """
-    if raw_chance <= 0:
+    if raw_chance < 0:
         return 0.0
-    if raw_chance == 1:
+    if raw_chance <= 1:
         return 100.0
-    return round(min(100.0, 100.0 / float(raw_chance)), 4)
+    return round(100.0 / float(raw_chance), 4)
 
 
 def _infer_ms3_tile_start(data: bytes, variant: EngineVariant) -> tuple[int, int]:
@@ -239,7 +287,12 @@ def _is_map_populated(m: LegacyMap) -> bool:
     return False
 
 
-def _parse_ms3_map_file(path: Path, map_id: int, variant: EngineVariant) -> LegacyMap | None:
+def _parse_ms3_map_file(
+    path: Path,
+    map_id: int,
+    variant: EngineVariant,
+    signs: dict[int, list[str]] | None = None,
+) -> LegacyMap | None:
     data = path.read_bytes()
     if len(data) < 39 + 192 * 15:
         return None
@@ -300,7 +353,7 @@ def _parse_ms3_map_file(path: Path, map_id: int, variant: EngineVariant) -> Lega
                         tile_y=val // cols,
                         raw_tile_index=val,
                     )
-            attr = _decode_family_a_tile_attr(t_type, d1, d2, d3, is_elysium=False)
+            attr = _decode_family_a_tile_attr(t_type, d1, d2, d3, variant=variant, signs=signs)
             tiles.append(LegacyTile(x=x, y=y, layers=layers, attr=attr))
 
     npc_spawns: list[LegacyMapNpcSpawn] = []
@@ -336,19 +389,56 @@ def _parse_ms3_map_file(path: Path, map_id: int, variant: EngineVariant) -> Lega
     )
 
 
+def _apply_mirage_potion(item: LegacyItem, raw_type: int, amount: int) -> None:
+    """Potion types 5-10: add HP/MP/SP, then subtract HP/MP/SP. All of them use Data1."""
+    sign = 1 if raw_type <= 7 else -1
+    item.add_hp = item.add_mp = item.add_sp = item.add_exp = 0
+    if raw_type in (5, 8):
+        item.add_hp = sign * amount
+    elif raw_type in (6, 9):
+        item.add_mp = sign * amount
+    elif raw_type in (7, 10):
+        item.add_sp = sign * amount
+
+
+def _read_playerworlds_signs(srv: Path) -> dict[int, list[str]]:
+    """PlayerWorlds ``signs.ini``: ``[SIGN1] Header= Line1= Line2= Line3=``."""
+    path = find_child_ci(srv, "signs.ini")
+    if path is None or not path.is_file():
+        return {}
+    ini = read_ini_file(path)
+    out: dict[int, list[str]] = {}
+    for sec, kv in ini.items():
+        if sec.startswith("sign") and sec[4:].isdecimal():
+            lines = [kv.get(k, "").strip() for k in ("header", "line1", "line2", "line3")]
+            if any(lines):
+                out[int(sec[4:])] = [line for line in lines if line]
+    return out
+
+
 def _parse_ms3_ini_entities(
     project: LegacyProject, ini_dir: Path, start_areas_path: Path | None
 ) -> None:
-    # Default spawn from StartAreas.ini (PlayerWorlds) if present
-    default_spawn = (1, 0, 0)
+    # PlayerWorlds lets a new player pick a town from StartAreas.ini; Intersect has one start
+    # position per class. Map 0 means "not stated": the engine's own rule applies (engine_rules.py).
+    default_spawn = (0, 0, 0)
     if start_areas_path is not None and start_areas_path.is_file():
         sa = read_ini_file(start_areas_path)
+        areas = [sec for sec in sa if sec.startswith("area") and sec[4:].isdecimal()]
         if "area0" in sa:
             default_spawn = (
                 ini_int(sa, "area0", "map", 1),
                 ini_int(sa, "area0", "x", 0),
                 ini_int(sa, "area0", "y", 0),
             )
+        for sec in sorted(areas, key=lambda a: int(a[4:])):
+            spot = tuple(ini_int(sa, sec, k, 0) for k in ("map", "x", "y"))
+            if sec != "area0" and spot != default_spawn:
+                project.losses.add(
+                    "Starting town",
+                    "Intersect has one start position per class. Players start in the first town.",
+                    f"{ini_str(sa, sec, 'name', sec)}: map {spot[0]} ({spot[1]}, {spot[2]})",
+                )
 
     # classes.ini (0-based [CLASS0..N])
     classes_p = find_child_ci(ini_dir, "classes.ini")
@@ -360,7 +450,7 @@ def _parse_ms3_ini_entities(
             sec_ids = list(range(0, max_cls + 1))
         else:
             for sec in ini:
-                if sec.startswith("class") and sec[5:].isdigit():
+                if sec.startswith("class") and sec[5:].isdecimal():
                     sec_ids.append(int(sec[5:]))
             sec_ids.sort()
         for cid in sec_ids:
@@ -398,7 +488,7 @@ def _parse_ms3_ini_entities(
     if items_p is not None and items_p.is_file():
         ini = read_ini_file(items_p)
         for sec, kv in ini.items():
-            if not sec.startswith("item") or not sec[4:].isdigit():
+            if not sec.startswith("item") or not sec[4:].isdecimal():
                 continue
             iid = int(sec[4:])
             name = kv.get("name", "").strip()
@@ -426,20 +516,14 @@ def _parse_ms3_ini_entities(
                 item.damage = d2
             elif slot in (EquipSlot.ARMOR, EquipSlot.HELMET, EquipSlot.SHIELD):
                 item.defense = d2
-            elif raw_type == 5:
-                item.add_hp = d1
-            elif raw_type == 6:
-                item.add_mp = d1
-            elif raw_type == 7:
-                item.add_sp = d1
-            elif raw_type == 8:
-                item.add_hp = -d1
-            elif raw_type == 9:
-                item.add_mp = -d1
-            elif raw_type == 10:
-                item.add_sp = -d1
+            elif kind == ItemKind.CONSUMABLE:
+                _apply_mirage_potion(item, raw_type, d1)
             elif raw_type == 13:
                 item.teach_spell = d1
+            if ini_int(ini, sec, "guildreq", 0) != 0:
+                project.losses.add(
+                    "Guild requirement", "Intersect cannot test for one particular guild.", name
+                )
             project.items[iid] = item
 
     # npcs.ini ([NPC1..N])
@@ -447,7 +531,7 @@ def _parse_ms3_ini_entities(
     if npcs_p is not None and npcs_p.is_file():
         ini = read_ini_file(npcs_p)
         for sec, kv in ini.items():
-            if not sec.startswith("npc") or not sec[3:].isdigit():
+            if not sec.startswith("npc") or not sec[3:].isdecimal():
                 continue
             nid = int(sec[3:])
             name = kv.get("name", "").strip()
@@ -457,13 +541,14 @@ def _parse_ms3_ini_entities(
             def_v = ini_int(ini, sec, "def", 0)
             spd_v = ini_int(ini, sec, "speed", 0)
             mag_v = ini_int(ini, sec, "magi", 0)
-            max_hp = ini_int(ini, sec, "hp", ini_int(ini, sec, "maxhp", max(10, (str_v + def_v) * 5)))
-            exp_v = ini_int(ini, sec, "exp", ini_int(ini, sec, "giveexp", max(0, str_v * 10)))
+            # Only Midgard stores these two. 0 means "computed by the server" (engine_rules.py).
+            max_hp = ini_int(ini, sec, "hp", ini_int(ini, sec, "maxhp", 0))
+            exp_v = ini_int(ini, sec, "exp", ini_int(ini, sec, "giveexp", 0))
             drops: list[LegacyNpcDrop] = []
             d_item = ini_int(ini, sec, "dropitem", 0)
             d_chance = ini_int(ini, sec, "dropchance", 0)
             d_val = ini_int(ini, sec, "dropitemvalue", 1)
-            if d_item > 0 and d_chance > 0:
+            if d_item > 0 and d_chance >= 0:
                 drops.append(
                     LegacyNpcDrop(
                         item_id=d_item,
@@ -480,7 +565,7 @@ def _parse_ms3_ini_entities(
                 behavior=ini_int(ini, sec, "behavior", 0),
                 range=ini_int(ini, sec, "range", 0),
                 max_hp=max_hp,
-                damage=max(1, str_v),
+                damage=str_v,
                 exp=exp_v,
                 stats={"strength": str_v, "defense": def_v, "speed": spd_v, "magic": mag_v},
                 drops=drops,
@@ -491,7 +576,7 @@ def _parse_ms3_ini_entities(
     if shops_p is not None and shops_p.is_file():
         ini = read_ini_file(shops_p)
         for sec, kv in ini.items():
-            if not sec.startswith("shop") or not sec[4:].isdigit():
+            if not sec.startswith("shop") or not sec[4:].isdecimal():
                 continue
             sid = int(sec[4:])
             name = kv.get("name", "").strip()
@@ -503,6 +588,12 @@ def _parse_ms3_ini_entities(
                 give_val = ini_int(ini, sec, f"givevalue{t_idx}", 0)
                 get_item = ini_int(ini, sec, f"getitem{t_idx}", 0)
                 get_val = ini_int(ini, sec, f"getvalue{t_idx}", 0)
+                if get_item > 0 and ini_int(ini, sec, f"give2item{t_idx}", 0) > 0:
+                    project.losses.add(
+                        "Second price in a shop",
+                        "Intersect shops ask for one kind of item. The first price is kept.",
+                        f"{name}, row {t_idx}",
+                    )
                 if get_item > 0 and give_item > 0:
                     trades.append(
                         LegacyShopTrade(
@@ -518,6 +609,7 @@ def _parse_ms3_ini_entities(
                 join_say=kv.get("joinsay", "").strip(),
                 leave_say=kv.get("leavesay", "").strip(),
                 fixes_items=ini_int(ini, sec, "fixesitems", 0) != 0,
+                buys_items=False,  # Mirage shops only sell
                 trades=trades,
             )
 
@@ -526,7 +618,7 @@ def _parse_ms3_ini_entities(
     if spells_p is not None and spells_p.is_file():
         ini = read_ini_file(spells_p)
         for sec, kv in ini.items():
-            if not sec.startswith("spell") or not sec[5:].isdigit():
+            if not sec.startswith("spell") or not sec[5:].isdecimal():
                 continue
             spid = int(sec[5:])
             name = kv.get("name", "").strip()
@@ -536,6 +628,7 @@ def _parse_ms3_ini_entities(
             d1 = ini_int(ini, sec, "data1", 0)
             d2 = ini_int(ini, sec, "data2", 0)
             d3 = ini_int(ini, sec, "data3", 0)
+            magi_req = ini_int(ini, sec, "magireq", 0)
             project.spells[spid] = LegacySpell(
                 index=spid,
                 name=name,
@@ -543,11 +636,14 @@ def _parse_ms3_ini_entities(
                 class_req=ini_int(ini, sec, "classreq", 0),
                 level_req=ini_int(ini, sec, "levelreq", 0),
                 mp_cost=ini_int(ini, sec, "mpcost", ini_int(ini, sec, "mpused", 0)),
+                stat_reqs={"magic": magi_req} if magi_req > 0 else {},
                 vital_delta=d1,
-                spell_anim=ini_int(ini, sec, "anim", 0),
                 raw_type=raw_type,
                 raw_data=(d1, d2, d3),
             )
+            effect = ini_int(ini, sec, "anim", 0)
+            if effect > 0:  # Midgard has a Spells.bmp like Elysium's, but no source to check
+                add_spell_effect(project, project.spells[spid], effect, 0, 1)
 
 
 def _parse_elysium_map_file(
@@ -731,14 +827,12 @@ def _parse_elysium_binary_entities(project: LegacyProject, srv: Path) -> None:
             )
             if slot == EquipSlot.WEAPON:
                 item.damage = d2
+                if d3 > 0:  # The number of an arrow (Arrows.ini)
+                    item.lost.append(BOW)
             elif slot in (EquipSlot.ARMOR, EquipSlot.HELMET, EquipSlot.SHIELD):
                 item.defense = d2
-            elif raw_type == 5:
-                item.add_hp = item.add_hp or d1
-            elif raw_type == 6:
-                item.add_mp = item.add_mp or d1
-            elif raw_type == 7:
-                item.add_sp = item.add_sp or d1
+            elif kind == ItemKind.CONSUMABLE:
+                _apply_mirage_potion(item, raw_type, d1)
             elif raw_type == 13:
                 item.teach_spell = d1
             project.items[iid] = item
@@ -768,14 +862,26 @@ def _parse_elysium_binary_entities(project: LegacyProject, srv: Path) -> None:
             big = r.long_or(0)
             max_hp = r.long_or(0)
             exp_v = r.long_or(0)
-            _spawn_time = r.long_or(0)
-            _speech = r.long_or(0)
+            spawn_time = r.long_or(0)
+            speech = r.long_or(0)
+            if spawn_time in (1, 2):
+                project.losses.add(
+                    "Day or night monster",
+                    "Intersect monsters are out around the clock.",
+                    f"{name} ({'day' if spawn_time == 1 else 'night'} only)",
+                )
+            if speech > 0:
+                project.losses.add(
+                    "NPC conversation",
+                    "Elysium conversations (Speech files) have no parser yet.",
+                    f"{name}: speech {speech}",
+                )
             drops: list[LegacyNpcDrop] = []
             for _ in range(10):
                 d_item = r.long_or(0)
                 d_val = r.long_or(0)
                 d_chance = r.long_or(0)
-                if d_item > 0 and d_chance > 0:
+                if d_item > 0 and d_chance >= 0:
                     drops.append(
                         LegacyNpcDrop(
                             item_id=d_item,
@@ -793,7 +899,7 @@ def _parse_elysium_binary_entities(project: LegacyProject, srv: Path) -> None:
                 behavior=behavior,
                 range=rng,
                 max_hp=max_hp,
-                damage=max(1, str_v),
+                damage=str_v,
                 exp=exp_v,
                 stats={"strength": str_v, "defense": def_v, "speed": spd_v, "magic": mag_v},
                 drops=drops,
@@ -837,6 +943,7 @@ def _parse_elysium_binary_entities(project: LegacyProject, srv: Path) -> None:
                 join_say=join_say,
                 leave_say=leave_say,
                 fixes_items=fixes,
+                buys_items=False,  # Mirage shops only sell
                 trades=trades,
             )
 
@@ -861,9 +968,10 @@ def _parse_elysium_binary_entities(project: LegacyProject, srv: Path) -> None:
             d1, d2, d3 = r.long_or(0), r.long_or(0), r.long_or(0)
             rng = r.byte_or(0)
             spell_anim = r.long_or(0)
-            spell_time = r.long_or(0)
-            _spell_done = r.long_or(0)
+            frame_ms, repeats = r.long_or(0), r.long_or(0)
             ae = r.long_or(0)
+            # A level requirement of 0 marks a spell only staff can learn
+            access_req = 1 if lvl_req <= 0 else 0
             project.spells[spid] = LegacySpell(
                 index=spid,
                 name=name,
@@ -872,15 +980,16 @@ def _parse_elysium_binary_entities(project: LegacyProject, srv: Path) -> None:
                 mp_cost=mp_cost,
                 level_req=lvl_req,
                 class_req=cls_req,
+                access_req=access_req,
                 vital_delta=d1,
-                range=rng,
+                # AE is a switch: the spell then hits everything within Range of the caster
+                range=0 if ae else rng,
                 is_aoe=ae != 0,
-                aoe_radius=ae,
-                spell_anim=spell_anim,
-                interval_ms=spell_time,
+                aoe_radius=rng if ae else 0,
                 raw_type=raw_type,
                 raw_data=(d1, d2, d3),
             )
+            add_spell_effect(project, project.spells[spid], spell_anim, frame_ms, repeats)
 
     # Classes/Class1..N.ini (1-based)
     classes_dir = find_child_ci(srv, "Classes")
@@ -973,6 +1082,7 @@ def parse_family_a(profile: EngineProfile) -> LegacyProject:
     ini_dir = ini_dir or srv
     start_areas_p = find_child_ci(srv, "StartAreas.ini")
     _parse_ms3_ini_entities(project, ini_dir, start_areas_p)
+    signs = _read_playerworlds_signs(srv)
 
     # Parse server maps first, then fill in any populated client maps (recovers PW & Midgard client maps!)
     map_dirs: list[tuple[str, Path]] = []
@@ -994,7 +1104,7 @@ def parse_family_a(profile: EngineProfile) -> LegacyProject:
             if source_kind == "client" and mid in project.maps:
                 continue
             try:
-                m = _parse_ms3_map_file(p, mid, profile.variant)
+                m = _parse_ms3_map_file(p, mid, profile.variant, signs)
             except Exception as exc:
                 project.warnings.append(f"Failed to parse {source_kind} map {p.name}: {exc}")
                 continue

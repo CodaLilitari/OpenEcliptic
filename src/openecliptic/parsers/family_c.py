@@ -24,10 +24,12 @@ from ..ir import (
     LegacyTile,
     LegacyTileAttr,
     LegacyTileLayer,
+    Lost,
     SpellKind,
     TileAttrType,
 )
-from .family_a import _is_map_populated
+from .eo_events import parse_event_file, parse_names_file
+from .family_a import _is_map_populated, _normalize_legacy_drop_chance
 from .ini_utils import extract_numeric_id, find_child_ci, ini_int, ini_str, read_ini_file
 from .vb6_binary import VB6Reader
 
@@ -44,7 +46,7 @@ _EO_TILE_ATTR_MAP: dict[int, TileAttrType] = {
     5: TileAttrType.KEY,
     6: TileAttrType.KEY_OPEN,
     7: TileAttrType.RESOURCE,
-    8: TileAttrType.DOOR,
+    8: TileAttrType.WARP,  # TILE_TYPE_DOOR: a warp that shows an opening door
     9: TileAttrType.NPC_SPAWN,
     10: TileAttrType.SHOP,
     11: TileAttrType.BANK,
@@ -75,6 +77,69 @@ _EW_TILE_ATTR_MAP: dict[int, TileAttrType] = {
 }
 
 
+# Item(...).Data3 of a weapon must equal Resource(...).ToolRequired: 1, 2 or 3
+ORIGINS_TOOLS = ("Hatchet", "Fishing Rod", "Pickaxe")
+
+# Engines that roll ``Rnd <= DropChance`` store the chance as a fraction from 0 to 1.
+FRACTION_DROP_VARIANTS = frozenset(
+    {
+        EngineVariant.CRYSTALSHIRE_DE,
+        EngineVariant.CRYSTALSHIRE_UPDATED,
+        EngineVariant.SKYWYRE_3,
+        EngineVariant.ECLIPSE_WORLDS_127,
+    }
+)
+
+# Folders under server/data that hold game content this converter does not read yet
+_UNREAD_FOLDERS: dict[str, tuple[str, str]] = {
+    "quests": ("Quest", "Rebuild it in Intersect's quest editor."),
+    "convs": ("Conversation", "Crystalshire dialogue trees have no parser yet."),
+    "pets": ("Pet", "Intersect has no pets."),
+    "zones": ("Zone", "Zones that share monsters across maps have no counterpart."),
+    "combos": ("Item combination", "Rebuild it as an Intersect crafting recipe."),
+    "projectiles": ("Projectile", "Eclipse Origins projectiles have no parser yet."),
+    "random dungeons": ("Random dungeon", "Intersect maps are fixed."),
+    "pokemon": ("Pokémon record", "This belongs to the Pokémon Origins fork."),
+}
+
+
+# What records hold but no rule carries over (LegacyItem.lost and the like)
+SHOOTER: Lost = ("Monster that shoots", "Projectiles are not converted yet.", "")
+COLLECTOR: Lost = (
+    "Monster that picks up items", "Intersect's monsters leave items on the ground.", ""
+)
+AIMED_AREA: Lost = (
+    "Area spell with a direction", "Areas are round in Intersect. It hits on all sides now.", ""
+)
+
+
+def _combat_skill(skill: int, level: int) -> list[Lost]:
+    """The Final Frontier trains a skill for each kind of weapon."""
+    if skill <= 0:
+        return []
+    reason = "Intersect has no skills to train. It neither needs nor improves one now."
+    return [("Combat skill", reason, f"skill {skill}, level {level}")]
+
+
+def _eclipse_worlds_only(**settings: object) -> list[Lost]:
+    reason = "The converter has no rule for it yet."
+    return [
+        ("Setting of Eclipse Worlds", reason, f"{name.replace('_', ' ')}: {value}")
+        for name, value in settings.items()
+        if value
+    ]
+
+
+def _fog_alpha(raw: int, variant: EngineVariant) -> int:
+    """The fog's alpha value. All engines but Eclipse Worlds store how *transparent* it is."""
+    return raw if variant == EngineVariant.ECLIPSE_WORLDS_127 else 255 - raw
+
+
+def _fraction_chance(raw: float) -> float:
+    """``If Rnd <= DropChance`` with a 0..1 fraction, as a percentage."""
+    return round(max(0.0, min(1.0, raw)) * 100.0, 4)
+
+
 def _decode_family_c_tile_attr(
     raw_type: int,
     d1: int,
@@ -103,7 +168,7 @@ def _decode_family_c_tile_attr(
             kind = _EO_TILE_ATTR_MAP.get(raw_type, TileAttrType.OTHER)
     elif variant == EngineVariant.FINAL_FRONTIER:
         if raw_type == 16:
-            kind = TileAttrType.CHECKPOINT
+            kind = TileAttrType.CHECKPOINT  # TILE_TYPE_PLAYERSPAWN
         else:
             kind = _EO_TILE_ATTR_MAP.get(raw_type, TileAttrType.OTHER)
     else:
@@ -115,12 +180,14 @@ def _decode_family_c_tile_attr(
         raw_data=(d1, d2, d3),
         raw_strings=(data4,) if data4 else (),
     )
-    if kind in (TileAttrType.WARP, TileAttrType.DOOR):
+    if kind == TileAttrType.WARP or (
+        kind == TileAttrType.CHECKPOINT and variant == EngineVariant.ECLIPSE_WORLDS_127
+    ):
         attr.warp_map, attr.warp_x, attr.warp_y = d1, d2, d3
     elif kind == TileAttrType.ITEM:
         attr.item_id, attr.item_amount = d1, max(1, d2) if d1 > 0 else d2
     elif kind == TileAttrType.KEY:
-        attr.item_id, attr.take_item = d1, bool(d2)
+        attr.item_id, attr.take_item = d1, d2 == 1
     elif kind == TileAttrType.KEY_OPEN:
         attr.target_x, attr.target_y = d1, d2
     elif kind == TileAttrType.RESOURCE:
@@ -138,7 +205,9 @@ def _decode_family_c_tile_attr(
     elif kind == TileAttrType.SOUND:
         attr.sound_file = data4
     elif kind == TileAttrType.LIGHT:
-        attr.light_value = d1
+        d4 = int(data4) if data4.strip().isdecimal() else 0
+        strength, red, green, blue = (max(0, min(255, value)) for value in (d1, d2, d3, d4))
+        attr.light = strength, red, green, blue
     return attr
 
 
@@ -258,6 +327,8 @@ def _classify_family_c_spell_type(raw_type: int, variant: EngineVariant) -> Spel
         EngineVariant.ECLIPSE_ORIGINS_434,
     ):
         return SpellKind.PET
+    if raw_type == 5 and variant == EngineVariant.CRYSTALSHIRE_UPDATED:
+        return SpellKind.PROJECTILE
     return SpellKind.OTHER
 
 
@@ -282,15 +353,17 @@ def _attach_npc_spawn_tiles(
                 sp.dir = tile.attr.npc_dir
 
 
+_BOSS_ROOM = 2  # MAP_MORAL_BOSS, Crystalshire
+
+
+def _safe_or_normal(moral: int) -> int:
+    """Family C map types: 1 is a safe zone. 2 is a boss or party map, never an arena."""
+    return 1 if moral == 1 else 0
+
+
 def _load_companion_eventdata(map_path: Path, map_obj: LegacyMap) -> None:
-    ev_path = map_path.with_name(f"{map_path.stem}_eventdata.dat")
-    if not ev_path.is_file():
-        return
-    ev_ini = read_ini_file(ev_path)
-    cnt = ini_int(ev_ini, "Events", "EventCount", 0)
-    map_obj.event_count = cnt
-    if cnt > 0:
-        map_obj.raw_events = ev_ini
+    map_obj.events = parse_event_file(map_path.with_name(f"{map_path.stem}_eventdata.dat"))
+    map_obj.event_count = len(map_obj.events)
 
 
 def _parse_csu_split_map(ini_path: Path, dat_path: Path, map_id: int) -> LegacyMap | None:
@@ -300,7 +373,8 @@ def _parse_csu_split_map(ini_path: Path, dat_path: Path, map_id: int) -> LegacyM
         return None
     name = ini_str(ini, "General", "Name", "").strip()
     music = _clean_none_str(ini_str(ini, "General", "Music", ""))
-    moral = ini_int(ini, "General", "Moral", 0)
+    raw_moral = ini_int(ini, "General", "Moral", 0)
+    moral = _safe_or_normal(raw_moral)
     up = ini_int(ini, "General", "Up", 0)
     down = ini_int(ini, "General", "Down", 0)
     left = ini_int(ini, "General", "Left", 0)
@@ -401,12 +475,12 @@ def _parse_csu_split_map(ini_path: Path, dat_path: Path, map_id: int) -> LegacyM
         boot_y=boot_y,
         tiles=tiles,
         npc_spawns=npc_spawns,
-        boss_npc=boss_npc,
+        boss_npc=boss_npc if raw_moral == _BOSS_ROOM else 0,
         weather=weather,
         weather_intensity=weather_int,
         fog=fog,
         fog_speed=fog_spd,
-        fog_opacity=fog_op,
+        fog_opacity=_fog_alpha(fog_op, EngineVariant.CRYSTALSHIRE_UPDATED),
         tint_rgba=tint,
         source_file=str(dat_path if dat_path.is_file() else ini_path),
     )
@@ -422,7 +496,7 @@ def _parse_ew_map_file(path: Path, map_id: int) -> LegacyMap | None:
     music = _clean_none_str(r.fixed_str(50))
     bgs = _clean_none_str(r.fixed_str(50))
     revision = r.long()
-    moral = r.byte()
+    moral = _safe_or_normal(r.byte())
     up, down, left, right = r.long(), r.long(), r.long(), r.long()
     boot_map = r.long()
     boot_x, boot_y = r.byte(), r.byte()
@@ -492,7 +566,7 @@ def _parse_ew_map_file(path: Path, map_id: int) -> LegacyMap | None:
         weather_intensity=weather_int,
         fog=fog,
         fog_speed=fog_spd,
-        fog_opacity=fog_op,
+        fog_opacity=_fog_alpha(fog_op, EngineVariant.ECLIPSE_WORLDS_127),
         panorama=panorama,
         tint_rgba=tint,
         source_file=str(path),
@@ -543,7 +617,8 @@ def _parse_eo_map_file(
     music = _clean_none_str(r.fixed_str(music_len))
     bgs = _clean_none_str(r.fixed_str(40)) if fmt == "eo30" else ""
     revision = r.long()
-    moral = r.byte()
+    raw_moral = r.byte()
+    moral = _safe_or_normal(raw_moral)
     up, down, left, right = r.long(), r.long(), r.long(), r.long()
     boot_map = r.long()
     boot_x, boot_y = r.byte(), r.byte()
@@ -637,12 +712,12 @@ def _parse_eo_map_file(
         boot_y=boot_y,
         tiles=tiles,
         npc_spawns=npc_spawns,
-        boss_npc=boss_npc,
+        boss_npc=boss_npc if raw_moral == _BOSS_ROOM else 0,
         weather=weather,
         weather_intensity=weather_int,
         fog=fog,
         fog_speed=fog_spd,
-        fog_opacity=fog_op,
+        fog_opacity=_fog_alpha(fog_op, variant),
         panorama=panorama,
         tint_rgba=tint,
         source_file=str(path),
@@ -653,6 +728,9 @@ def _parse_eo_map_file(
 
 def _parse_family_c_item(data: bytes, iid: int, variant: EngineVariant) -> LegacyItem | None:
     r = VB6Reader(data)
+    lost: list[Lost] = []
+    class_any: tuple[int, ...] = ()
+    tool = 0
     if variant == EngineVariant.ECLIPSE_WORLDS_127:
         name = r.fixed_str_or(21)
         if not name:
@@ -666,8 +744,8 @@ def _parse_family_c_item(data: bytes, iid: int, variant: EngineVariant) -> Legac
         cls_req = r.byte_or(0)
         acc_req = r.byte_or(0)
         lvl_req = r.byte_or(0)
-        _gender = r.byte_or(0)
-        _prof = r.byte_or(0)
+        gender_req = r.byte_or(0)
+        proficiency_req = r.byte_or(0)
         price = r.long_or(0)
         add_stats = [r.integer_or(0) for _ in range(5)]
         rarity = r.byte_or(0)
@@ -682,12 +760,23 @@ def _parse_family_c_item(data: bytes, iid: int, variant: EngineVariant) -> Legac
         add_exp = r.long_or(0)
         cast_spell = r.long_or(0)
         _insta = r.byte_or(0)
-        _chance_mod = r.byte_or(0)
-        _reusable = r.boolean_or(False)
-        _tool = r.integer_or(0)
-        _hot = r.byte_or(0)
+        chance_modifier = r.byte_or(0)
+        reusable = r.boolean_or(False)
+        tool = r.integer_or(0)
+        heal_over_time = r.byte_or(0)
         two_handed = r.byte_or(0) != 0
         stackable = r.byte_or(0) != 0
+        indestructible = r.byte_or(0)
+        skill_req = r.byte_or(0)
+        lost = _eclipse_worlds_only(
+            gender=gender_req,
+            proficiency=proficiency_req,
+            chance_modifier=chance_modifier,
+            is_reusable=reusable,
+            heal_over_time=heal_over_time,
+            indestructible=indestructible,
+            skill=skill_req,
+        )
         kind, slot = _classify_family_c_item_type(raw_type, variant, eq_slot_raw)
     else:
         name = r.fixed_str_or(20)
@@ -698,16 +787,16 @@ def _parse_family_c_item(data: bytes, iid: int, variant: EngineVariant) -> Legac
 
         # Final Frontier inserts CombatTypeReq + CombatLvlReq before Pic!
         if variant == EngineVariant.FINAL_FRONTIER and len(data) > 600:
-            _combat_type_req = r.byte_or(0)
-            _combat_lvl_req = r.byte_or(0)
+            lost = _combat_skill(r.byte_or(0), r.byte_or(0))
 
         pic = r.long_or(0)
         raw_type = r.byte_or(0)
         d1, d2, d3 = r.long_or(0), r.long_or(0), r.long_or(0)
 
         if variant == EngineVariant.SKYWYRE_3 and len(data) >= 460:
-            cls_reqs = [r.byte_or(0) for _ in range(12)]
-            cls_req = next((i + 1 for i, v in enumerate(cls_reqs) if v), 0)
+            allowed = tuple(i + 1 for i in range(12) if r.byte_or(0))
+            cls_req = allowed[0] if len(allowed) == 1 else 0
+            class_any = allowed if 1 < len(allowed) < 12 else ()
             acc_req = r.long_or(0)
             lvl_req = r.long_or(0)
             _mastery = r.byte_or(0)
@@ -786,18 +875,26 @@ def _parse_family_c_item(data: bytes, iid: int, variant: EngineVariant) -> Legac
         stat_reqs={k: v for k, v in zip(STAT_NAMES_EO, req_stats) if v},
         level_req=lvl_req,
         class_req=cls_req,
+        class_any=class_any,
         access_req=acc_req,
+        tool=tool,
         cast_spell=cast_spell,
         rarity=rarity,
         raw_type=raw_type,
         raw_data=(d1, d2, d3),
+        lost=lost,
     )
     if slot == EquipSlot.WEAPON:
         item.damage = d2
+        if variant != EngineVariant.ECLIPSE_WORLDS_127:
+            item.tool = d3
     elif slot != EquipSlot.NONE:
         item.defense = d2
     elif kind == ItemKind.SPELL:
         item.teach_spell = d1
+    if kind != ItemKind.CONSUMABLE:
+        # modPlayer.bas UseItem reads AddHP, AddMP, AddEXP and CastSpell for consumables only
+        item.add_hp = item.add_mp = item.add_exp = item.cast_spell = 0
     return item
 
 
@@ -809,8 +906,8 @@ def _parse_family_c_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
         name = r.fixed_str_or(21)
         if not name:
             return None
-        _title = r.fixed_str_or(21)
-        _music = r.fixed_str_or(50)
+        title = r.fixed_str_or(21)
+        music = _clean_none_str(r.fixed_str_or(50))
         sound = _clean_none_str(r.fixed_str_or(50))
         sprite = r.integer_or(0)
         spawn_secs = r.long_or(0)
@@ -827,10 +924,12 @@ def _parse_family_c_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
         anim = r.long_or(0)
         level = r.byte_or(1)
         spells = [s for s in (r.integer_or(0) for _ in range(5)) if s > 0]
-        _faction = r.byte_or(0)
+        faction = r.byte_or(0)
         attack_say = r.fixed_str_or(100)
+        # Eclipse Worlds has 2 = guard and 3 = quest giver, who cannot be attacked
+        behavior = {2: 4, 3: 2}.get(behavior, behavior)
         drops = [
-            LegacyNpcDrop(item_id=di, quantity=max(1, dv), chance=max(0.0, min(100.0, dc)))
+            LegacyNpcDrop(item_id=di, quantity=max(1, dv), chance=_fraction_chance(dc))
             for dc, di, dv in zip(d_chances, d_items, d_vals)
             if di > 0 and dc > 0
         ]
@@ -852,6 +951,7 @@ def _parse_family_c_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
             drops=drops,
             spells=spells,
             animation=anim,
+            lost=_eclipse_worlds_only(title=title, music=music, faction=faction),
         )
 
     name = r.fixed_str_or(20)
@@ -866,7 +966,7 @@ def _parse_family_c_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
     # Crystalshire DE (553B) & Crystalshire Updated (557B with Mission:Long, mixed 553B)
     if variant in (EngineVariant.CRYSTALSHIRE_DE, EngineVariant.CRYSTALSHIRE_UPDATED) and size >= 500:
         if size == 557:
-            _mission = r.long_or(0)
+            r.long_or(0)  # Mission. The report names the quests themselves
         rng = r.byte_or(0)
         stats_raw = [r.byte_or(0) for _ in range(5)]
         hp = r.long_or(0)
@@ -874,14 +974,14 @@ def _parse_family_c_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
         anim = r.long_or(0)
         damage = r.long_or(0)
         level = r.long_or(1)
-        _conv = r.long_or(0)
+        r.long_or(0)  # Conv. The report names the conversations themselves
         d_chances = [r.double_or(0.0) for _ in range(30)]
         d_items = [r.byte_or(0) for _ in range(30)]
         d_vals = [r.integer_or(0) for _ in range(30)]
         _spirit = r.long_or(0)
         spells = [s for s in (r.long_or(0) for _ in range(10)) if s > 0]
         drops = [
-            LegacyNpcDrop(item_id=di, quantity=max(1, dv), chance=max(0.0, min(100.0, dc)))
+            LegacyNpcDrop(item_id=di, quantity=max(1, dv), chance=_fraction_chance(dc))
             for dc, di, dv in zip(d_chances, d_items, d_vals)
             if di > 0 and dc > 0
         ]
@@ -917,16 +1017,16 @@ def _parse_family_c_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
         anim = r.long_or(0)
         damage = r.long_or(0)
         level = r.long_or(1)
-        _spd = r.long_or(0)
-        _quest = r.byte_or(0)
-        _quest_num = r.long_or(0)
-        proj = r.long_or(0)
+        r.long_or(0)  # Speed
+        r.byte_or(0)  # Quest
+        r.long_or(0)  # QuestNum
+        projectile = r.long_or(0)
         _proj_rng = r.byte_or(0)
         _rot = r.integer_or(0)
         _atk_spd = r.integer_or(0)
         spells = [s for s in (r.long_or(0) for _ in range(5)) if s > 0]
         drops = [
-            LegacyNpcDrop(item_id=di, quantity=max(1, dv), chance=max(0.0, min(100.0, dc)))
+            LegacyNpcDrop(item_id=di, quantity=max(1, dv), chance=_fraction_chance(dc))
             for dc, di, dv in zip(d_chances, d_items, d_vals)
             if di > 0 and dc > 0
         ]
@@ -947,7 +1047,7 @@ def _parse_family_c_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
             drops=drops,
             spells=spells,
             animation=anim,
-            projectile=proj,
+            lost=[SHOOTER] if projectile > 0 else [],
         )
 
     # Final Frontier (473B)
@@ -957,14 +1057,15 @@ def _parse_family_c_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
             dc = r.long_or(0)
             di = r.long_or(0)
             dv = r.long_or(0)
-            _rc = r.byte_or(0)
-            _p5, _p10, _p20 = r.long_or(0), r.long_or(0), r.long_or(0)
-            if di > 0 and dc > 0:
+            varies = r.byte_or(0) != 0  # RandCurrency
+            shares = [share for share in (0.05, 0.1, 0.2) if r.long_or(0)]  # P_5, P_10, P_20
+            if di > 0 and dc >= 0:
                 drops.append(
                     LegacyNpcDrop(
                         item_id=di,
                         quantity=max(1, dv),
-                        chance=float(min(100, dc)),
+                        chance=_normalize_legacy_drop_chance(dc),
+                        spread=shares[-1] if varies and shares else 0.0,
                     )
                 )
         stats_raw = [r.byte_or(0) for _ in range(6)]
@@ -1004,21 +1105,15 @@ def _parse_family_c_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
     level = r.long_or(1)
 
     drops = []
-    if drop_item > 0 and drop_chance > 0:
-        drops.append(
-            LegacyNpcDrop(
-                item_id=drop_item,
-                quantity=max(1, drop_val),
-                chance=float(min(100, drop_chance)),
-            )
-        )
-
-    proj = 0
+    lost: list[Lost] = []
     if r.remaining >= 41:
+        # Origins 4 rolls ten drops: Rnd <= DropChances(n) / 100. It no longer reads the
+        # single drop above, which only survives in the record layout.
         eo4_chances = [r.byte_or(0) for _ in range(10)]
         eo4_items = [r.byte_or(0) for _ in range(10)]
         eo4_vals = [r.integer_or(0) for _ in range(10)]
-        _item_beh = r.byte_or(0)
+        if r.byte_or(0) == 1:  # ItemBehaviour
+            lost.append(COLLECTOR)
         for dc, di, dv in zip(eo4_chances, eo4_items, eo4_vals):
             if di > 0 and dc > 0:
                 drops.append(
@@ -1028,8 +1123,17 @@ def _parse_family_c_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
                         chance=float(min(100, dc)),
                     )
                 )
-        if r.remaining >= 4:
-            proj = r.long_or(0)
+        if r.remaining >= 4 and r.long_or(0) > 0:  # Projectile
+            lost.append(SHOOTER)
+    elif drop_item > 0 and drop_chance >= 0:
+        # Origins 2 and 3: n = Int(Rnd * DropChance) + 1: If n = 1 Then
+        drops.append(
+            LegacyNpcDrop(
+                item_id=drop_item,
+                quantity=max(1, drop_val),
+                chance=_normalize_legacy_drop_chance(drop_chance),
+            )
+        )
 
     return LegacyNpc(
         index=nid,
@@ -1047,7 +1151,7 @@ def _parse_family_c_npc(data: bytes, nid: int, variant: EngineVariant) -> Legacy
         stats=dict(zip(STAT_NAMES_EO, stats_raw)),
         drops=drops,
         animation=anim,
-        projectile=proj,
+        lost=lost,
     )
 
 
@@ -1108,6 +1212,7 @@ def _parse_family_c_shop(data: bytes, sid: int, variant: EngineVariant) -> Legac
 
 def _parse_family_c_spell(data: bytes, spid: int, variant: EngineVariant) -> LegacySpell | None:
     r = VB6Reader(data)
+    lost: list[Lost] = []
     size = len(data)
     if variant == EngineVariant.ECLIPSE_WORLDS_127:
         name = r.fixed_str_or(21)
@@ -1143,8 +1248,7 @@ def _parse_family_c_spell(data: bytes, spid: int, variant: EngineVariant) -> Leg
         desc = r.fixed_str_or(255)
         sound = _clean_none_str(r.fixed_str_or(20))
         if variant == EngineVariant.FINAL_FRONTIER and size in (370, 382):
-            _combat_type = r.byte_or(0)
-            _combat_lvl = r.byte_or(0)
+            lost = _combat_skill(r.byte_or(0), r.byte_or(0))
         raw_type = r.byte_or(0)
         mp_cost = r.long_or(0)
         lvl_req = r.long_or(0)
@@ -1166,7 +1270,8 @@ def _parse_family_c_spell(data: bytes, spid: int, variant: EngineVariant) -> Leg
             rad_x = r.long_or(0)
             rad_y = r.long_or(0)
             aoe = max(rad_x, rad_y)
-            _is_dir = r.boolean_or(False)
+            if r.boolean_or(False):  # IsDirectional
+                lost.append(AIMED_AREA)
             for _ in range(8):
                 r.long_or(0)  # DirectionAoE(1..4) As XYRec
         else:
@@ -1186,15 +1291,16 @@ def _parse_family_c_spell(data: bytes, spid: int, variant: EngineVariant) -> Leg
         level_req=lvl_req,
         class_req=cls_req,
         access_req=acc_req,
-        cast_time_ms=cast_time * 1000 if 0 < cast_time < 60 else cast_time,
-        cooldown_ms=cd_time * 1000 if 0 < cd_time < 600 else cd_time,
+        # Every engine in this family stores these in seconds and multiplies by 1000 when used
+        cast_time_ms=max(0, cast_time) * 1000,
+        cooldown_ms=max(0, cd_time) * 1000,
         vital_delta=vital,
-        duration_ms=duration * 1000 if 0 < duration < 600 else duration,
-        interval_ms=interval * 1000 if 0 < interval < 60 else interval,
+        duration_ms=max(0, duration) * 1000,
+        interval_ms=max(0, interval) * 1000,
         range=rng,
         is_aoe=is_aoe,
         aoe_radius=aoe,
-        stun_ms=stun * 1000 if 0 < stun < 60 else stun,
+        stun_ms=max(0, stun) * 1000,
         cast_anim=cast_anim,
         spell_anim=spell_anim,
         warp_map=w_map,
@@ -1202,6 +1308,7 @@ def _parse_family_c_spell(data: bytes, spid: int, variant: EngineVariant) -> Leg
         warp_y=w_y,
         warp_dir=w_dir,
         raw_type=raw_type,
+        lost=lost,
     )
 
 
@@ -1213,10 +1320,10 @@ def _parse_family_c_resource(data: bytes, rid: int, variant: EngineVariant) -> L
             return None
         succ = r.fixed_str_or(21)
         empty = r.fixed_str_or(21)
-        _fail = r.fixed_str_or(21)
+        fail = r.fixed_str_or(21)
         sound = _clean_none_str(r.fixed_str_or(50))
         res_type = r.byte_or(0)
-        _exp = r.integer_or(0)
+        skill_exp = r.integer_or(0)
         alive_img = r.byte_or(0)
         exh_img = r.byte_or(0)
         item_rew = r.long_or(0)
@@ -1239,8 +1346,9 @@ def _parse_family_c_resource(data: bytes, rid: int, variant: EngineVariant) -> L
             reward_max=rew_max,
             tool_required=tool_req,
             health=1,
-            respawn_ms=respawn * 1000 if 0 < respawn < 3600 else respawn,
+            respawn_ms=max(0, respawn) * 1000,
             animation=anim,
+            lost=_eclipse_worlds_only(fail_message=fail, skill_experience=skill_exp),
         )
 
     name = r.fixed_str_or(20)
@@ -1273,7 +1381,7 @@ def _parse_family_c_resource(data: bytes, rid: int, variant: EngineVariant) -> L
         reward_max=max(1, rew_amt),
         tool_required=tool_req,
         health=max(1, health),
-        respawn_ms=respawn * 1000 if 0 < respawn < 3600 else respawn,
+        respawn_ms=max(0, respawn) * 1000,
         walkthrough=walkthrough,
         animation=anim,
     )
@@ -1315,7 +1423,7 @@ def _parse_sprite_list(raw: str) -> list[int]:
     out: list[int] = []
     for part in raw.split(","):
         part = part.strip()
-        if part.isdigit():
+        if part.isdecimal():
             out.append(int(part))
     return out
 
@@ -1378,7 +1486,7 @@ def _parse_family_c_classes(project: LegacyProject, data_dir: Path, variant: Eng
     sec_ids = list(range(1, max_cls + 1)) if max_cls > 0 else []
     if not sec_ids:
         for sec in ini:
-            if sec.startswith("class") and sec[5:].isdigit():
+            if sec.startswith("class") and sec[5:].isdecimal():
                 sec_ids.append(int(sec[5:]))
         sec_ids.sort()
     for cid in sec_ids:
@@ -1418,7 +1526,8 @@ def _parse_family_c_classes(project: LegacyProject, data_dir: Path, variant: Eng
             male_sprites=_parse_sprite_list(m_raw),
             female_sprites=_parse_sprite_list(f_raw),
             stats=stats,
-            spawn_map=ini_int(ini, sec, "StartMap", ini_int(ini, sec, "Map", 1)),
+            # Map 0 = not stated: the engine's fixed start position applies (engine_rules.py)
+            spawn_map=ini_int(ini, sec, "StartMap", ini_int(ini, sec, "Map", 0)),
             spawn_x=ini_int(ini, sec, "StartX", ini_int(ini, sec, "X", 0)),
             spawn_y=ini_int(ini, sec, "StartY", ini_int(ini, sec, "Y", 0)),
             start_items=start_items,
@@ -1574,4 +1683,29 @@ def parse_family_c(profile: EngineProfile) -> LegacyProject:
 
     # Classes
     _parse_family_c_classes(project, data_dir, profile.variant)
+
+    project.tool_names = ORIGINS_TOOLS
+    project.switch_names = parse_names_file(
+        find_child_ci(data_dir, "switches.ini"), "Switches", "Switch"
+    )
+    project.variable_names = parse_names_file(
+        find_child_ci(data_dir, "variables.ini"), "Variables", "Variable"
+    )
+    _note_unread_folders(project, data_dir)
     return project
+
+
+def _note_unread_folders(project: LegacyProject, data_dir: Path) -> None:
+    """Report named records in content folders that have no parser."""
+    for folder, (kind, reason) in _UNREAD_FOLDERS.items():
+        path = find_child_ci(data_dir, folder)
+        if path is None or not path.is_dir():
+            continue
+        for p in sorted(path.iterdir(), key=lambda q: (extract_numeric_id(q.name) or 0, q.name)):
+            if not p.is_file():
+                continue
+            head = p.read_bytes()[:20]
+            name = head.split(b"\0")[0].decode("cp1252", errors="replace").strip()
+            # Blank records hold spaces or zero bytes; default zones are called "Zone"
+            if len(name) >= 2 and name.isprintable() and name.lower() not in ("none", "zone"):
+                project.losses.add(kind, reason, name)

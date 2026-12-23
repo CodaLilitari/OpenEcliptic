@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import struct
 from pathlib import Path
 
 from .ir import (
@@ -271,7 +270,7 @@ def _has_pure_numeric_dat(directory: Path | None) -> bool:
         return False
     try:
         for p in directory.iterdir():
-            if p.is_file() and p.suffix.lower() == ".dat" and p.stem.isdigit():
+            if p.is_file() and p.suffix.lower() == ".dat" and p.stem.isdecimal():
                 return True
     except OSError:
         pass
@@ -552,15 +551,7 @@ def _build_profile_for_variant(
             notes=notes,
         )
 
-    # Family B defaults
-    if variant in (
-        EngineVariant.TOTAL_ECLIPSE_10,
-        EngineVariant.ECLIPSE_EVOLUTION_10,
-        EngineVariant.ECLIPSE_EVOLUTION_27,
-        EngineVariant.ECLIPSE_EVOLUTION_28,
-        EngineVariant.ECLIPSE_STABLE,
-        EngineVariant.EIGHT_DESTINIES,
-    ):
+    if variant.family == EngineFamily.FAMILY_B:
         maps_dir = find_child_ci(server_dir, "Maps") if server_dir else None
         w, h, _, _ = _detect_family_b_or_ed_dims(server_dir, client_dir, maps_dir)
         sprite_size_flag = ini_int(data_ini, "CONFIG", "SpriteSize", -1)
@@ -716,7 +707,8 @@ def detect_engine(
 
     vbp_hints = _read_vbp_hints(root)
     gfx_ext = _detect_gfx_ext(graphics_dir)
-    path_hint_lower = str(raw_path).lower()
+    # The names of the game's own folders. What lies above them says nothing about the engine.
+    path_hint_lower = " ".join((raw_path.name, *root.relative_to(raw_path).parts)).lower()
 
     # Common directory probes
     srv = server_dir or root

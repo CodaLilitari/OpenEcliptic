@@ -11,7 +11,6 @@ from PIL import Image
 
 from openecliptic.assets import (
     convert_assets,
-    detect_audio_tools,
     expand_3x4_to_rmxp_4x4,
     infer_animation_grid,
     is_ogg_vorbis,
@@ -182,7 +181,7 @@ class TestRealArchiveAssets(unittest.TestCase):
             transparency_mode=TransparencyMode.BLACK,
         )
         out = self.tmp / "pw_resources"
-        manifest = convert_assets(profile, out, max_assets=10)
+        manifest = convert_assets(profile, out, max_assets=10, keep_midi=True)
 
         # Tiles.bmp is 224x32000 (7 cols x 1000 rows) -> 16 slices <= 2048px tall!
         self.assertEqual(len(manifest.tilesets), 16)
@@ -243,13 +242,9 @@ class TestRealArchiveAssets(unittest.TestCase):
         self.assertTrue(first_wav.endswith(".wav"))
         self.assertTrue(is_pcm_wav(out / "sounds" / first_wav))
 
-        tools = detect_audio_tools()
-        if not (tools.fluidsynth and tools.soundfont) and not tools.timidity:
-            self.assertGreater(len(manifest.unconverted_midi), 0)
-            self.assertTrue((out / "music_midi_unconverted").is_dir())
-            self.assertTrue(any("MIDI" in w for w in manifest.warnings))
-        else:
-            self.assertGreater(len(manifest.music), 0)
+        self.assertGreater(len(manifest.unconverted_midi), 0)
+        self.assertTrue((out / "music_midi_unconverted").is_dir())
+        self.assertTrue(any("MIDI" in w for w in manifest.warnings))
 
     def test_eclipsestable_tiles_paperdolls_bigsprites_and_mp3_to_ogg(self) -> None:
         es_root = ARCHIVES_DIR / "engines/eclipsestable/eclipsestable"
@@ -272,7 +267,7 @@ class TestRealArchiveAssets(unittest.TestCase):
             paperdoll_enabled=True,
         )
         out = self.tmp / "es_resources"
-        manifest = convert_assets(profile, out, max_assets=4)
+        manifest = convert_assets(profile, out, max_assets=4, keep_midi=True)
 
         # Tiles0..3 sliced <= 2048px tall, logical col stride = 14
         self.assertGreaterEqual(len(manifest.tilesets), 5)
@@ -330,7 +325,7 @@ class TestRealArchiveAssets(unittest.TestCase):
             transparency_mode=TransparencyMode.AUTO_TOP_LEFT,
         )
         out = self.tmp / "eo23_resources"
-        manifest = convert_assets(profile, out, max_assets=5)
+        manifest = convert_assets(profile, out, max_assets=5, keep_midi=True)
 
         # Tilesets sliced <= 2048px (EO 2.3 has 256x8224 BMP tilesets!)
         self.assertGreater(len(manifest.tilesets), 0)
@@ -382,7 +377,7 @@ class TestRealArchiveAssets(unittest.TestCase):
             transparency_mode=TransparencyMode.ALPHA,
         )
         out = self.tmp / "eo30_resources"
-        manifest = convert_assets(profile, out, max_assets=5)
+        manifest = convert_assets(profile, out, max_assets=5, keep_midi=True)
 
         self.assertEqual(len(manifest.tilesets), 5)
         self.assertEqual(len(manifest.sprites), 5)
@@ -413,7 +408,7 @@ class TestRealArchiveAssets(unittest.TestCase):
             animation_layout="grid_5col_192",
         )
         out = self.tmp / "csde_resources"
-        manifest = convert_assets(profile, out)
+        manifest = convert_assets(profile, out, keep_midi=True)
 
         # Animation 1.png is 960x768 -> (5, 4) RMXP 192x192 grid!
         self.assertIn(1, manifest.animations)
@@ -522,7 +517,7 @@ class TestRealArchiveAssets(unittest.TestCase):
             animation_layout="grid_5col_square",
         )
         out = self.tmp / "ew_resources"
-        manifest = convert_assets(profile, out, max_assets=5)
+        manifest = convert_assets(profile, out, max_assets=5, keep_midi=True)
 
         # Eclipse Worlds stores 208 .ogg sound effects -> transcoded via ffmpeg to PCM .wav!
         if shutil.which("ffmpeg"):
@@ -559,7 +554,7 @@ class TestRealArchiveAssets(unittest.TestCase):
             music_dir=syn_root / "client/music",
         )
         out = self.tmp / "ogg_out"
-        manifest = convert_assets(profile, out, color_key="#112233")
+        manifest = convert_assets(profile, out, color_key="#112233", keep_midi=True)
 
         self.assertEqual(manifest.resolve_music("Theme.ogg"), "theme.ogg")
         self.assertTrue(is_ogg_vorbis(out / "music/theme.ogg"))

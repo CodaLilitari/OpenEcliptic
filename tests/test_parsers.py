@@ -83,6 +83,16 @@ class TestVB6BinaryAndIni(unittest.TestCase):
         self.assertEqual(extract_numeric_id("spells17.dat"), 17)
         self.assertEqual(extract_numeric_id("9.dat"), 9)
         self.assertIsNone(extract_numeric_id("options.ini"))
+        self.assertIsNone(extract_numeric_id("map2\N{SUPERSCRIPT THREE}.dat"))
+
+    def test_damaged_section_names_are_skipped(self) -> None:
+        """A superscript counts as a digit in Python, but not as a number."""
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "items.ini").write_bytes(
+                b"[ITEM1]\nName=Sword\nType=1\n[ITEM2\xb33]\nName=Axe\nType=1\n"
+            )
+            game = parse_legacy_project(td, variant_override=EngineVariant.MS303)
+        self.assertEqual([item.name for item in game.items.values()], ["Sword"])
 
 
 class TestSyntheticBinarySchemas(unittest.TestCase):
@@ -248,6 +258,9 @@ class TestSyntheticBinarySchemas(unittest.TestCase):
             self.assertEqual((proj.npcs[1].name, proj.npcs[1].max_hp, proj.npcs[1].drops[0].chance), ("Goblin", 80, 25.0))
             self.assertEqual((proj.shops[1].name, len(proj.shops[1].trades), proj.shops[1].trades[0].cost_amount), ("Armory", 1, 50))
             self.assertEqual((proj.spells[1].name, proj.spells[1].kind, proj.spells[1].vital_delta), ("Fireball", SpellKind.DAMAGE_HP, 25))
+            effect = proj.animations[proj.spells[1].spell_anim]
+            self.assertEqual((effect.upper_sprite, effect.upper_frame_ms, effect.upper_loop_count), (5, 105, 1))
+            self.assertEqual(proj.spells[1].sound, "magic3.wav")
             self.assertEqual(proj.classes[1].name, "Knight")
 
     def test_ee27_175b_vs_eclipse_stable_325b_shop_schema(self) -> None:
@@ -326,7 +339,7 @@ class TestSyntheticBinarySchemas(unittest.TestCase):
 
             proj = parse_legacy_project(root)
             self.assertEqual(proj.profile.variant, EngineVariant.ECLIPSE_ORIGINS_432)
-            self.assertEqual(proj.npcs[1].projectile, 9)
+            self.assertEqual([kind for kind, *_ in proj.npcs[1].lost], ["Monster that shoots"])
             self.assertEqual((proj.items[1].kind, proj.items[1].equip_slot, proj.items[1].defense), (ItemKind.EQUIPMENT, EquipSlot.RING, 7))
             self.assertEqual(proj.items[2].kind, ItemKind.CONSUMABLE)
             self.assertEqual(proj.items[3].kind, ItemKind.CURRENCY)
@@ -461,7 +474,8 @@ class TestRealArchiveFixtures(unittest.TestCase):
         self.assertEqual(sum(1 for t in pw.maps[1].tiles if t.layers), 192)
         self.assertGreaterEqual(len(pw.classes), 3)
         self.assertGreaterEqual(len(pw.scripts), 2)
-        self.assertEqual(pw.warnings, [])
+        self.assertEqual(len(pw.warnings), 1)
+        self.assertIn("without source code", pw.warnings[0])
 
         # Midgard Classic (146 real populated maps across Classic Server + Midgard Client!)
         mg = parse_legacy_project(ARCHIVES_ROOT / "games" / "midgard_classic")
@@ -471,7 +485,8 @@ class TestRealArchiveFixtures(unittest.TestCase):
         self.assertEqual(mg.maps[1].name, "Creation Temple")
         self.assertEqual(mg.maps[2].name, "Ruse Field")
         self.assertGreaterEqual(len(mg.classes), 6)
-        self.assertEqual(mg.warnings, [])
+        self.assertEqual(len(mg.warnings), 1)
+        self.assertIn("without source code", mg.warnings[0])
 
         # Mirage Source 3.0.3 (full populated INI database)
         ms3 = parse_legacy_project(ARCHIVES_ROOT / "engines" / "ms303")
@@ -540,6 +555,10 @@ class TestRealArchiveFixtures(unittest.TestCase):
         self.assertEqual(e8.items[10].name, "Great Sword")
         self.assertEqual(e8.items[10].damage, 46)
         self.assertEqual(e8.items[100].equip_slot, EquipSlot.RING)
+        lost = [kind for item in e8.items.values() for kind, *_ in item.lost]
+        self.assertEqual((lost.count("Bow"), lost.count("Elemental power")), (6, 20))
+        bolt = e8.spells[3]
+        self.assertEqual((bolt.name, e8.animations[bolt.spell_anim].upper_sprite), ("Magic Bolt", 8))
         self.assertGreaterEqual(len(e8.npcs), 30)
         self.assertGreaterEqual(len(e8.shops), 8)
         self.assertEqual(len(e8.shops[1].trades), 60)
@@ -661,7 +680,9 @@ class TestRealArchiveFixtures(unittest.TestCase):
         self.assertEqual((eff.maps[2].width, eff.maps[2].height), (45, 31))
         self.assertEqual(eff.npcs[1].name, "Chicken")
         self.assertEqual((eff.npcs[1].max_hp, eff.npcs[1].exp, eff.npcs[1].damage), (50, 70, 16))
+        self.assertEqual((eff.npcs[1].drops[0].quantity, eff.npcs[1].drops[0].spread), (13, 0.2))
         self.assertEqual((eff.items[2].name, eff.items[2].damage), ("Starter Sword", 4))
+        self.assertEqual(eff.items[2].lost[0][0], "Combat skill")
         self.assertEqual((eff.items[3].name, eff.items[3].add_hp), ("Onion", 14))
         self.assertEqual(eff.warnings, [])
 

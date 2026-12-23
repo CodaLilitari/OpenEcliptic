@@ -5,82 +5,62 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
+from openecliptic import __version__
 from openecliptic.assets import convert_assets
-from openecliptic.intersect.writer import verify_gamedata_db, write_intersect_project
-from openecliptic.ir import EngineFamily, EngineProfile, EngineVariant
+from openecliptic.detect import detect_engine
+from openecliptic.intersect.verify import verify_gamedata_db
+from openecliptic.intersect.writer import write_intersect_project
+from openecliptic.ir import ConversionReport, EngineProfile, EngineVariant
+from openecliptic.parsers import parse_legacy_project
 from openecliptic.vb6_probe import probe_target
 
+_SHOWN = 12  # Entries of a list on the screen. The report file has them all
 
-def _load_detect_and_parse():
-    from openecliptic import detect as detect_mod
-    from openecliptic.parsers import parse_legacy_project
+# Short names for --family, next to the names of all variants
+_ALIASES: dict[str, EngineVariant] = {
+    "ms3": EngineVariant.MS303,
+    "pw": EngineVariant.PLAYERWORLDS_142,
+    "playerworlds": EngineVariant.PLAYERWORLDS_142,
+    "ee": EngineVariant.ECLIPSE_EVOLUTION_27,
+    "eclipse_evolution": EngineVariant.ECLIPSE_EVOLUTION_27,
+    "es": EngineVariant.ECLIPSE_STABLE,
+    "eo": EngineVariant.ECLIPSE_ORIGINS_30,
+    "eclipse_origins": EngineVariant.ECLIPSE_ORIGINS_30,
+    "ew": EngineVariant.ECLIPSE_WORLDS_127,
+    "csde": EngineVariant.CRYSTALSHIRE_DE,
+}
+# A family alone: what was detected if it belongs there, otherwise the family's main engine
+_FAMILIES: dict[str, EngineVariant] = {
+    "a": EngineVariant.MS303,
+    "b": EngineVariant.ECLIPSE_STABLE,
+    "c": EngineVariant.ECLIPSE_ORIGINS_30,
+}
 
-    detect_fn = getattr(detect_mod, "detect_engine", None) or getattr(
-        detect_mod, "detect_legacy_project", None
-    )
-    if detect_fn is None:
-        raise RuntimeError(
-            "openecliptic.detect must export detect_engine(path) or detect_legacy_project(path)"
-        )
-    return detect_fn, parse_legacy_project
 
-
-def _apply_family_override(profile: EngineProfile, family_arg: str | None) -> EngineProfile:
-    if not family_arg:
-        return profile
-    raw = family_arg.strip().lower()
-    alias_map = {
-        "a": EngineFamily.FAMILY_A,
-        "family_a": EngineFamily.FAMILY_A,
-        "pw": EngineFamily.FAMILY_A,
-        "playerworlds": EngineFamily.FAMILY_A,
-        "ms3": EngineFamily.FAMILY_A,
-        "b": EngineFamily.FAMILY_B,
-        "family_b": EngineFamily.FAMILY_B,
-        "ee": EngineFamily.FAMILY_B,
-        "es": EngineFamily.FAMILY_B,
-        "eclipse_evolution": EngineFamily.FAMILY_B,
-        "eclipse_stable": EngineFamily.FAMILY_B,
-        "c": EngineFamily.FAMILY_C,
-        "family_c": EngineFamily.FAMILY_C,
-        "eo": EngineFamily.FAMILY_C,
-        "eclipse_origins": EngineFamily.FAMILY_C,
-        "ew": EngineFamily.FAMILY_C,
-        "csde": EngineFamily.FAMILY_C,
-    }
-    if raw in alias_map:
-        profile.family = alias_map[raw]
-        return profile
-    # Also allow specific EngineVariant strings
-    try:
-        variant = EngineVariant(raw)
-        profile.variant = variant
-        if variant in (
-            EngineVariant.MS303,
-            EngineVariant.PLAYERWORLDS_142,
-            EngineVariant.MIDGARD_CLASSIC,
-            EngineVariant.KONFUZE_CLASSIC,
-            EngineVariant.KONFUZE_DEBUGGED,
-            EngineVariant.ELYSIUM_DIAMOND,
-        ):
-            profile.family = EngineFamily.FAMILY_A
-        elif variant in (
-            EngineVariant.TOTAL_ECLIPSE_10,
-            EngineVariant.ECLIPSE_EVOLUTION_10,
-            EngineVariant.ECLIPSE_EVOLUTION_27,
-            EngineVariant.ECLIPSE_EVOLUTION_28,
-            EngineVariant.ECLIPSE_STABLE,
-            EngineVariant.EIGHT_DESTINIES,
-        ):
-            profile.family = EngineFamily.FAMILY_B
-        elif variant != EngineVariant.UNKNOWN:
-            profile.family = EngineFamily.FAMILY_C
-        return profile
-    except ValueError as exc:
-        raise ValueError(f"Unknown --family / variant value: {family_arg!r}") from exc
+def _detect(legacy_dir: Path, wanted: str | None) -> EngineProfile:
+    """Detect the engine, or build the profile of the one that ``--family`` names."""
+    if not wanted:
+        return detect_engine(legacy_dir)
+    name = wanted.strip().lower()
+    family = name.removeprefix("family_")
+    if family in _FAMILIES:
+        detected = detect_engine(legacy_dir)
+        if detected.variant.family == _FAMILIES[family].family:
+            return detected
+        variant = _FAMILIES[family]
+    elif name in _ALIASES:
+        variant = _ALIASES[name]
+    else:
+        try:
+            variant = EngineVariant(name)
+        except ValueError:
+            known = ", ".join(v.value for v in EngineVariant if v != EngineVariant.UNKNOWN)
+            raise ValueError(f"Unknown engine {wanted!r} for --family. Known are: {known}") from None
+    return detect_engine(legacy_dir, variant_override=variant)
 
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
@@ -89,14 +69,11 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         print(f"Error: path does not exist: {legacy_dir}", file=sys.stderr)
         return 2
 
-    detect_fn, parse_legacy_project = _load_detect_and_parse()
-    profile = detect_fn(legacy_dir)
-    if args.family:
-        try:
-            profile = _apply_family_override(profile, args.family)
-        except ValueError as exc:
-            print(f"Error: {exc}", file=sys.stderr)
-            return 2
+    try:
+        profile = _detect(legacy_dir, args.family)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     project = parse_legacy_project(legacy_dir, profile=profile)
     probe = probe_target(legacy_dir)
 
@@ -209,15 +186,32 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         print(f"Error: legacy directory does not exist: {legacy_dir}", file=sys.stderr)
         return 2
 
-    detect_fn, parse_legacy_project = _load_detect_and_parse()
-    profile = detect_fn(legacy_dir)
-    if args.family:
-        try:
-            profile = _apply_family_override(profile, args.family)
-        except ValueError as exc:
-            print(f"Error: {exc}", file=sys.stderr)
-            return 2
+    if out_dir == legacy_dir or legacy_dir in out_dir.parents:
+        print(
+            f"Error: the output folder {out_dir} lies inside the legacy game. "
+            "Choose a folder outside of it, so that the original stays untouched.",
+            file=sys.stderr,
+        )
+        return 2
+    existing = out_dir / "Server" / "resources" / "gamedata.db"
+    if existing.exists() and not args.force:
+        print(
+            f"Error: {existing} already exists. Converting again would replace it, with "
+            "everything that was changed in the Intersect editor. Choose another folder, or "
+            "add --force to overwrite it.",
+            file=sys.stderr,
+        )
+        return 2
 
+    if args.soundfont and not args.soundfont.is_file():
+        print(f"Error: there is no SoundFont at {args.soundfont}", file=sys.stderr)
+        return 2
+
+    try:
+        profile = _detect(legacy_dir, args.family)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     project = parse_legacy_project(legacy_dir, profile=profile)
     client_res = out_dir / "Client" / "resources"
     try:
@@ -228,6 +222,9 @@ def _cmd_convert(args: argparse.Namespace) -> int:
             skip_audio=args.skip_audio,
             max_assets=args.max_assets,
             max_tileset_height=args.max_tileset_height,
+            soundfont=args.soundfont,
+            keep_midi=args.keep_midi,
+            progress=lambda message: print(message, flush=True),
         )
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
@@ -240,6 +237,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         compress_maps=not args.no_compress,
         mirror_editor_resources=not args.no_editor_mirror,
         verify=not args.no_verify,
+        overwrite=args.force,
     )
 
     if args.report_json:
@@ -247,27 +245,35 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         rpath.parent.mkdir(parents=True, exist_ok=True)
         rpath.write_text(json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8")
 
+    _print_report(report, legacy_dir, out_dir)
+    return 1 if report.errors else 0
+
+
+def _print_report(report: ConversionReport, legacy_dir: Path, out_dir: Path) -> None:
+    def counts(values: dict[str, int]) -> str:
+        return ", ".join(f"{k}={v}" for k, v in sorted(values.items()) if v) or "none"
+
     print(
         f"Converted [{report.engine_family}/{report.engine_variant}] "
         f"{legacy_dir.name} -> {out_dir}"
     )
-    print(
-        "  DB Objects : "
-        + ", ".join(f"{k}={v}" for k, v in sorted(report.counts.items()))
-    )
-    print(
-        "  Assets     : "
-        + ", ".join(f"{k}={v}" for k, v in sorted(report.asset_counts.items()) if v)
-    )
-    print(
-        f"  Verify     : {'PASSED' if report.verification_passed else 'FAILED'} "
-        f"(warnings={len(report.warnings)}, errors={len(report.errors)})"
-    )
-    if report.errors:
-        for err in report.errors[:20]:
-            print(f"  ERROR: {err}", file=sys.stderr)
-        return 1
-    return 0
+    print(f"  DB Objects : {counts(report.counts)}")
+    print(f"  Assets     : {counts(report.asset_counts)}")
+    print(f"  Verify     : {'PASSED' if report.verification_passed else 'FAILED'}")
+    if report.warnings:
+        print(f"  Please note ({len(report.warnings)}):")
+        for warning in report.warnings[:_SHOWN]:
+            print(f"    - {warning}")
+    if report.not_converted:
+        print("  Left for you to rebuild:")
+        for entry in report.not_converted[:_SHOWN]:
+            print(f"    - {entry['count']} x {entry['kind']}: {entry['reason']}")
+        if len(report.not_converted) > _SHOWN:
+            print(f"    - and {len(report.not_converted) - _SHOWN} more kinds")
+    if report.warnings or report.not_converted:
+        print(f"  Details    : {out_dir / 'CONVERSION_REPORT.md'}")
+    for error in report.errors[:_SHOWN]:
+        print(f"  ERROR: {error}", file=sys.stderr)
 
 
 def _cmd_verify_db(args: argparse.Namespace) -> int:
@@ -298,16 +304,23 @@ def _cmd_verify_db(args: argparse.Namespace) -> int:
     return 0
 
 
+_FAMILY_HELP = (
+    "Name the engine instead of detecting it, for example eclipse_origins_3.0. "
+    "A wrong name lists all of them."
+)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="openecliptic",
         description="Convert legacy PlayerWorlds & Eclipse VB6 MORPG projects into authentic Intersect Engine v0.8.0-beta projects.",
     )
+    parser.add_argument("--version", action="version", version=f"OpenEcliptic {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_inspect = sub.add_parser("inspect", help="Auto-detect and inspect a legacy MORPG directory.")
     p_inspect.add_argument("legacy_dir", help="Path to the legacy engine/game directory.")
-    p_inspect.add_argument("--family", default=None, help="Optional family/variant override (family_a, family_b, family_c, or variant name).")
+    p_inspect.add_argument("--family", default=None, help=_FAMILY_HELP)
     p_inspect.add_argument("--json", action="store_true", help="Emit machine-readable JSON output.")
     p_inspect.set_defaults(func=_cmd_inspect)
 
@@ -319,9 +332,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_conv = sub.add_parser("convert", help="Convert a legacy MORPG project to an Intersect Engine project.")
     p_conv.add_argument("legacy_dir", help="Path to the legacy engine/game directory.")
     p_conv.add_argument("-o", "--output", required=True, help="Destination Intersect project directory.")
-    p_conv.add_argument("--family", default=None, help="Optional family/variant override.")
+    p_conv.add_argument("--family", default=None, help=_FAMILY_HELP)
+    p_conv.add_argument("--force", action="store_true", help="Replace the gamedata.db of an earlier conversion.")
     p_conv.add_argument("--color-key", default=None, help="Transparency mode (auto_top_left|black|magenta|alpha) or #RRGGBB hex color.")
     p_conv.add_argument("--skip-audio", action="store_true", help="Skip audio transcoding (graphics + DB only).")
+    p_conv.add_argument("--soundfont", type=Path, default=None, help="General MIDI SoundFont (.sf2) that turns MIDI music into .ogg, with FluidSynth.")
+    p_conv.add_argument("--keep-midi", action="store_true", help="Leave MIDI music for later. Converting it can take minutes.")
     p_conv.add_argument("--max-assets", type=int, default=None, help="Optional per-category asset cap for quick dry runs.")
     p_conv.add_argument("--max-tileset-height", type=int, default=2048, help="Max output tileset PNG height in px (default: 2048).")
     p_conv.add_argument("--no-compress", action="store_true", help="Write K4os uncompressed (0x00) TileData/Attributes.")
@@ -342,7 +358,14 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except OSError as exc:  # Read-only folder, full disk, or a file that another program holds
+        hint = ""
+        if isinstance(exc, PermissionError):
+            hint = " If Intersect's server or editor is running from that folder, close it first."
+        print(f"Error: {exc}.{hint}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

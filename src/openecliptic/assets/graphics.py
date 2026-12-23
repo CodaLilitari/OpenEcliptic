@@ -9,8 +9,8 @@ from typing import Iterable
 from PIL import Image, ImageChops
 
 from openecliptic.ir import (
+    BIG_SPELL_PICTURES,
     AssetManifest,
-    EngineFamily,
     EngineProfile,
     EngineVariant,
     SpriteLayout,
@@ -206,7 +206,7 @@ def find_path_ci(base: Path | None, *rel_candidates: str) -> Path | None:
 def extract_numeric_id(path: Path) -> int | None:
     """Extract numeric ID from filenames like '1.png', 'Tiles0.bmp', 'tiles10.bmp'."""
     stem = path.stem.strip()
-    if stem.isdigit():
+    if stem.isdecimal():
         return int(stem)
     m = re.search(r"(\d+)$", stem)
     if m:
@@ -918,7 +918,7 @@ def convert_animations(
     explicit_rgb: tuple[int, int, int] | str | None = None,
     max_assets: int | None = None,
 ) -> int:
-    """Convert animations (EO strips, CSDE 5x192 grids, EW square grids, or Family A/B Spells.bmp)."""
+    """Convert animations/ (strips or grids) or, for Family A and B, Spells.bmp and BigSpells.bmp."""
     out_dir = out_resources_dir / "animations"
     out_dir.mkdir(parents=True, exist_ok=True)
     count = 0
@@ -949,28 +949,26 @@ def convert_animations(
             count += 1
         return count
 
-    # Family A / B mega-sheet Spells.bmp (1 spell animation per 32px row, frames across)
-    spells_bmp = find_child_ci(gfx_dir, "spells.bmp", "spells.png")
-    if spells_bmp is not None:
+    # The older engines keep all spell effects in two pictures: a row for each, frames across
+    tile = profile.tile_height if profile.tile_height > 0 else 32
+    for sheet, size, first in (("spells", tile, 0), ("bigspells", tile * 3, BIG_SPELL_PICTURES)):
+        path = find_child_ci(gfx_dir, f"{sheet}.bmp", f"{sheet}.png")
+        if path is None:
+            continue
         rgba = load_and_key_image(
-            spells_bmp,
-            transparency_mode=transparency_mode,
-            explicit_rgb=explicit_rgb,
+            path, transparency_mode=transparency_mode, explicit_rgb=explicit_rgb
         )
-        row_h = profile.tile_height if profile.tile_height > 0 else 32
-        frame_w = profile.tile_width if profile.tile_width > 0 else 32
-        h_frames = max(1, rgba.width // frame_w)
-        total_rows = rgba.height // row_h
-        for row_idx in range(total_rows):
+        frames = max(1, rgba.width // size)
+        for row in range(rgba.height // size):
             if max_assets is not None and count >= max_assets:
                 break
-            strip = rgba.crop((0, row_idx * row_h, h_frames * frame_w, (row_idx + 1) * row_h))
+            strip = rgba.crop((0, row * size, frames * size, (row + 1) * size))
             if is_fully_transparent(strip):
                 continue
-            fname = f"{row_idx}.png"
+            fname = f"{first + row}.png"
             strip.save(out_dir / fname, format="PNG")
-            manifest.animations[row_idx] = fname
-            manifest.animation_grids[fname] = (h_frames, 1)
+            manifest.animations[first + row] = fname
+            manifest.animation_grids[fname] = (frames, 1)
             count += 1
     return count
 

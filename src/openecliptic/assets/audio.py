@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import struct
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Iterable
 
 from openecliptic.assets.graphics import find_child_ci, find_path_ci
 from openecliptic.ir import AssetManifest, EngineProfile
@@ -25,6 +27,15 @@ DEFAULT_SOUNDFONT_PATHS: tuple[Path, ...] = (
     Path("/usr/share/soundfonts/default.sf2"),
     Path("/usr/share/soundfonts/freepats-general-midi.sf2"),
 )
+SOUNDFONT_FOLDERS: tuple[Path, ...] = (
+    Path("/usr/share/sounds/sf2"), Path("/usr/share/soundfonts"),  # Linux
+    Path("/usr/local/share/soundfonts"), Path("/opt/homebrew/share/soundfonts"),  # macOS
+    Path("C:/soundfonts"), Path("C:/ProgramData/soundfonts"),  # Windows
+)
+
+# FluidSynth's own setting is 0.2, which leaves old tracks far below recorded music. With this one,
+# nine out of ten of the corpus still stay clear of clipping
+_FLUIDSYNTH_GAIN = "0.35"
 
 
 @dataclass(frozen=True)
@@ -40,12 +51,14 @@ class AudioToolchain:
 
 def find_soundfont(explicit_soundfont: Path | None = None) -> Path | None:
     """Locate an installed `.sf2` General MIDI soundfont if available."""
-    if explicit_soundfont is not None and explicit_soundfont.exists():
+    if explicit_soundfont is not None:
+        if not explicit_soundfont.is_file():
+            raise ValueError(f"There is no SoundFont at {explicit_soundfont}")
         return explicit_soundfont
     for candidate in DEFAULT_SOUNDFONT_PATHS:
         if candidate.exists() and candidate.is_file():
             return candidate
-    for search_dir in (Path("/usr/share/sounds/sf2"), Path("/usr/share/soundfonts")):
+    for search_dir in SOUNDFONT_FOLDERS:
         if search_dir.exists() and search_dir.is_dir():
             for sf in sorted(search_dir.iterdir()):
                 if sf.is_file() and sf.suffix.lower() == ".sf2":
@@ -90,6 +103,14 @@ def detect_audio_tools(soundfont: Path | None = None) -> AudioToolchain:
     )
 
 
+def missing_midi_tools(tools: AudioToolchain) -> list[str]:
+    """What has to be installed before MIDI music can be converted."""
+    if tools.timidity and tools.ffmpeg:
+        return []
+    needed = (("FluidSynth", tools.fluidsynth), ("a SoundFont (.sf2)", tools.soundfont))
+    return [name for name, found in needed if not found]
+
+
 def is_pcm_wav(path: Path) -> bool:
     """Return True if `path` is a valid uncompressed PCM (or IEEE float) RIFF/WAVE file."""
     try:
@@ -131,6 +152,24 @@ def _sanitize_stem(name: str) -> str:
     return stem or "audio"
 
 
+def _run(command: list[str], result: Path, *, timeout: int = 600) -> str:
+    """Run a program that writes ``result``. Returns what went wrong, or an empty string."""
+    try:
+        done = subprocess.run(
+            command, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8",
+            errors="replace", timeout=timeout, check=False,
+        )
+        error = done.stderr.strip() or f"exit code {done.returncode}"
+        if done.returncode == 0 and result.is_file() and result.stat().st_size > 0:
+            return ""
+    except subprocess.TimeoutExpired:
+        error = f"it was not finished after {timeout} seconds"
+    except OSError as exc:
+        error = str(exc)
+    result.unlink(missing_ok=True)  # Half a file is worse than none
+    return error
+
+
 def _run_ffmpeg_to_wav(ffmpeg_bin: str, src: Path, dst: Path) -> tuple[bool, str]:
     cmd = [
         ffmpeg_bin,
@@ -145,10 +184,8 @@ def _run_ffmpeg_to_wav(ffmpeg_bin: str, src: Path, dst: Path) -> tuple[bool, str
         "pcm_s16le",
         str(dst),
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
-    if proc.returncode == 0 and dst.exists() and dst.stat().st_size > 0:
-        return True, ""
-    return False, (proc.stderr or f"ffmpeg exited {proc.returncode}").strip()
+    error = _run(cmd, dst)
+    return not error, error
 
 
 def _run_ffmpeg_to_ogg(
@@ -175,10 +212,8 @@ def _run_ffmpeg_to_ogg(
     else:
         cmd.extend(["-strict", "-2", "-q:a", "4"])
     cmd.append(str(dst))
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
-    if proc.returncode == 0 and dst.exists() and dst.stat().st_size > 0:
-        return True, ""
-    return False, (proc.stderr or f"ffmpeg exited {proc.returncode}").strip()
+    error = _run(cmd, dst)
+    return not error, error
 
 
 def convert_sound_file(
@@ -235,63 +270,46 @@ def convert_midi_file(
     out_music_dir: Path,
     out_unconverted_dir: Path,
     tools: AudioToolchain,
-) -> tuple[str | None, bool, str | None]:
-    """Synthesize a `.mid`/`.midi` track to `.ogg` when fluidsynth/timidity is present,
-    or preserve it in `music_midi_unconverted/` otherwise.
+) -> tuple[str, bool, str]:
+    """Play a MIDI file into an ``.ogg``, or keep a copy of it in ``out_unconverted_dir``.
 
-    Returns ``(output_ogg_name_or_none, preserved_as_unconverted_midi, error_or_none)``.
+    Returns ``(name of the .ogg, converted, error)``. Without the tools there is no error, and the
+    name is the one the file is going to have.
     """
     out_music_dir.mkdir(parents=True, exist_ok=True)
     out_name = f"{_sanitize_stem(src.name)}.ogg"
-    dst = out_music_dir / out_name
-
-    can_fluidsynth = bool(tools.fluidsynth and tools.soundfont and tools.ffmpeg)
-    can_timidity = bool(tools.timidity and tools.ffmpeg)
-
-    if can_fluidsynth or can_timidity:
-        with tempfile.TemporaryDirectory(prefix="openecliptic_midi_") as tmp:
-            tmp_wav = Path(tmp) / "synth.wav"
-            if can_fluidsynth:
-                proc = subprocess.run(
-                    [
-                        tools.fluidsynth,
-                        "-ni",
-                        "-F",
-                        str(tmp_wav),
-                        "-r",
-                        "44100",
-                        str(tools.soundfont),
-                        str(src),
-                    ],
-                    capture_output=True,
-                    text=True,
-                    timeout=120,
-                    check=False,
-                )
-            else:
-                proc = subprocess.run(
-                    [tools.timidity, str(src), "-Ow", "-o", str(tmp_wav)],
-                    capture_output=True,
-                    text=True,
-                    timeout=120,
-                    check=False,
-                )
-            if proc.returncode == 0 and tmp_wav.exists() and tmp_wav.stat().st_size > 0:
-                ok, err = _run_ffmpeg_to_ogg(
-                    tools.ffmpeg or "ffmpeg",
-                    tmp_wav,
-                    dst,
-                    encoder=tools.vorbis_encoder,
-                )
-                if ok:
-                    return out_name, False, None
-                return None, False, f"MIDI synthesized but ogg encode failed for '{src.name}': {err}"
-
-    # Preserve unconverted MIDI safely without dropping or crashing
+    error = ""
+    if not missing_midi_tools(tools):
+        error = _play_midi(src, out_music_dir / out_name, tools)
+        if not error:
+            return out_name, True, ""
     out_unconverted_dir.mkdir(parents=True, exist_ok=True)
-    preserved_name = src.name.lower()
-    shutil.copy2(src, out_unconverted_dir / preserved_name)
-    return None, True, None
+    shutil.copy2(src, out_unconverted_dir / src.name.lower())
+    return out_name, False, error
+
+
+def _play_midi(src: Path, dst: Path, tools: AudioToolchain) -> str:
+    """Returns what went wrong, or an empty string."""
+    error = ""
+    use_fluidsynth = bool(tools.fluidsynth and tools.soundfont)
+    fluidsynth = [str(tools.fluidsynth), "-ni", "-g", _FLUIDSYNTH_GAIN, "-r", "44100"]
+    tracks = [str(tools.soundfont), str(src)]
+    if use_fluidsynth:
+        error = _run([*fluidsynth, "-T", "oga", "-F", str(dst), *tracks], dst)
+        if not error:
+            return ""
+    if not tools.ffmpeg:
+        return error
+    # A FluidSynth without libsndfile, or TiMidity: through a .wav file
+    with tempfile.TemporaryDirectory(prefix="openecliptic_midi_") as folder:
+        wav = Path(folder) / "track.wav"
+        if use_fluidsynth:
+            error = _run([*fluidsynth, "-F", str(wav), *tracks], wav)
+        else:
+            error = _run([str(tools.timidity), str(src), "-Ow", "-o", str(wav)], wav)
+        if not error:
+            _, error = _run_ffmpeg_to_ogg(tools.ffmpeg, wav, dst, encoder=tools.vorbis_encoder)
+    return error
 
 
 # ---------------------------------------------------------------------------
@@ -385,8 +403,13 @@ def convert_all_audio(
     max_assets: int | None = None,
     soundfont: Path | None = None,
     tools: AudioToolchain | None = None,
+    keep_midi: bool = False,
+    progress: Callable[[str], None] = lambda message: None,
 ) -> AssetManifest:
-    """Convert legacy music (-> .ogg) and sounds (-> .wav) into `out_resources_dir`."""
+    """Convert legacy music (-> .ogg) and sounds (-> .wav) into `out_resources_dir`.
+
+    ``keep_midi`` leaves MIDI music for later. ``progress`` is told about work that takes long.
+    """
     out_music_dir = out_resources_dir / "music"
     out_sounds_dir = out_resources_dir / "sounds"
     out_midi_dir = out_resources_dir / "music_midi_unconverted"
@@ -394,6 +417,8 @@ def convert_all_audio(
     out_sounds_dir.mkdir(parents=True, exist_ok=True)
 
     toolchain = tools if tools is not None else detect_audio_tools(soundfont=soundfont)
+    if keep_midi:
+        toolchain = replace(toolchain, fluidsynth=None, timidity=None)
 
     # 1. Sound effects (-> sounds/*.wav)
     sound_dir = resolve_sound_dir(profile)
@@ -419,32 +444,49 @@ def convert_all_audio(
             remaining = max(0, max_assets - len(non_midi))
             midi_files = midi_files[:remaining]
 
-        for src in non_midi:
-            out_name, warn = convert_music_file(src, out_music_dir, toolchain)
-            if warn:
-                manifest.warnings.append(warn)
-            if out_name:
-                manifest.music[src.name.lower()] = out_name
-                manifest.music.setdefault(src.stem.lower(), out_name)
-
-        midi_unconverted_count = 0
-        for src in midi_files:
-            out_name, preserved, warn = convert_midi_file(
-                src, out_music_dir, out_midi_dir, toolchain
+        with ThreadPoolExecutor(os.cpu_count()) as pool:  # Every track is a program of its own
+            recorded = pool.map(
+                lambda src: convert_music_file(src, out_music_dir, toolchain), non_midi
             )
-            if warn:
-                manifest.warnings.append(warn)
-            if out_name:
-                manifest.music[src.name.lower()] = out_name
-                manifest.music.setdefault(src.stem.lower(), out_name)
-            elif preserved:
-                midi_unconverted_count += 1
-                manifest.unconverted_midi.append(src.name.lower())
+            for src, (out_name, warn) in zip(non_midi, recorded, strict=True):
+                if warn:
+                    manifest.warnings.append(warn)
+                if out_name:
+                    _add_music(manifest, src, out_name)
 
-        if midi_unconverted_count > 0:
+            # A track that also exists as a recording needs no second version
+            midi_files = [p for p in midi_files if p.stem.lower() not in manifest.music]
+            missing = missing_midi_tools(toolchain)
+            if midi_files and not missing:
+                progress(f"Converting {len(midi_files)} MIDI track(s) to .ogg ...")
+            played = pool.map(
+                lambda src: convert_midi_file(src, out_music_dir, out_midi_dir, toolchain),
+                midi_files,
+            )
+            for src, (ogg_name, converted, error) in zip(midi_files, played, strict=True):
+                # Maps get the name in any case. The file can be added later
+                _add_music(manifest, src, ogg_name)
+                if not converted:
+                    manifest.unconverted_midi.append(src.name.lower())
+                if error:
+                    manifest.warnings.append(
+                        f"The MIDI track '{src.name}' could not be converted: {error}"
+                    )
+        if missing and manifest.unconverted_midi:
+            count = f"{len(manifest.unconverted_midi)} MIDI track(s) were"
             manifest.warnings.append(
-                f"Preserved {midi_unconverted_count} legacy MIDI track(s) in "
-                f"'music_midi_unconverted/' (neither fluidsynth+sf2 nor timidity was found for .ogg synthesis)."
+                f"{count} left as they are, as you asked." if keep_midi else
+                f"{count} not converted. Missing on this computer: {' and '.join(missing)}."
+            )
+            manifest.warnings[-1] += (
+                " Intersect plays only .ogg. The maps already name the .ogg files, so the music "
+                "can be added later. The README says how."
             )
 
     return manifest
+
+
+def _add_music(manifest: AssetManifest, src: Path, out_name: str) -> None:
+    """Old maps name a track with or without its extension."""
+    manifest.music[src.name.lower()] = out_name
+    manifest.music.setdefault(src.stem.lower(), out_name)

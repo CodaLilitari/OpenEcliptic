@@ -45,13 +45,13 @@ from openecliptic.intersect.schema import (
     GUID_COLUMNS_BY_TABLE,
     init_gamedata_db,
 )
-from openecliptic.intersect.writer import (
+from openecliptic.intersect import (
     VALID_MAP_ATTRIBUTE_TYPES,
     build_client_config,
     build_server_config,
-    verify_gamedata_db,
     write_intersect_project,
 )
+from openecliptic.intersect import events
 from openecliptic.ir import (
     AssetManifest,
     EngineFamily,
@@ -188,13 +188,19 @@ class TestUpstreamIntersectCSharpContract(unittest.TestCase):
         fw_root = UPSTREAM_INTERSECT / "Framework" / "Intersect.Framework.Core"
         cs_texts = [p.read_text(encoding="utf-8", errors="ignore") for p in fw_root.rglob("*.cs")]
 
-        emitted_types = list(VALID_MAP_ATTRIBUTE_TYPES) + [
-            "Intersect.Framework.Core.GameObjects.Events.Commands.OpenShopCommand, Intersect.Framework.Core",
-            "Intersect.Framework.Core.GameObjects.Events.Commands.OpenBankCommand, Intersect.Framework.Core",
-            "Intersect.Framework.Core.GameObjects.Events.Commands.ShowTextCommand, Intersect.Framework.Core",
-            "Intersect.Framework.Core.GameObjects.Events.Commands.RestoreHpCommand, Intersect.Framework.Core",
-            "Intersect.Framework.Core.GameObjects.Events.Commands.RestoreMpCommand, Intersect.Framework.Core",
-            "Intersect.Framework.Core.GameObjects.Maps.MapList.MapListMap, Intersect.Framework.Core",
+        core = "Intersect.Framework.Core"
+        emitted_types = [
+            *VALID_MAP_ATTRIBUTE_TYPES,
+            *(f"{core}.GameObjects.Events.Commands.{n}, {core}" for n in events.EVENT_COMMAND_NAMES),
+            *(
+                f"{core}.GameObjects.Conditions.ConditionMetadata.{n}, {core}"
+                for n in events.CONDITION_NAMES
+                | {"BooleanVariableComparison", "IntegerVariableComparison"}
+            ),
+            f"{core}.GameObjects.Events.BooleanVariableMod, {core}",
+            f"{core}.GameObjects.Events.IntegerVariableMod, {core}",
+            f"{core}.GameObjects.Maps.MapList.MapListFolder, {core}",
+            f"{core}.GameObjects.Maps.MapList.MapListMap, {core}",
         ]
 
         for full_type in emitted_types:
@@ -259,12 +265,16 @@ class TestUpstreamIntersectCSharpContract(unittest.TestCase):
             map_width=32,
             map_height=26,
             equip_slots=["Helmet", "Armor", "Weapon", "Shield", "Boots", "Ring"],
+            tool_types=("Axe",),
+            layers=(["Ground"], ["Fringe 1"], ["Fringe 2"]),
         )
         cli = build_client_config(manifest)
 
         self.assertTrue(set(srv) <= options_members, f"Unknown Options keys: {set(srv) - options_members}")
         for db_key in ("GameDatabase", "PlayerDatabase", "LoggingDatabase"):
             self.assertTrue(set(srv[db_key]) <= db_members)
+        self.assertTrue(set(srv["Player"]) <= _cs_members(cfg_root / "PlayerOptions.cs"))
+        self.assertTrue(set(srv["Combat"]) <= _cs_members(cfg_root / "CombatOptions.cs"))
         self.assertTrue(set(srv["Map"]) <= map_members)
         self.assertTrue(set(srv["Map"]["Layers"]) <= layer_members)
         self.assertTrue(set(srv["Sprites"]) <= sprite_members)
@@ -345,7 +355,7 @@ class TestUpstreamIntersectCSharpContract(unittest.TestCase):
                 td_json = json.loads(unpickle_string(map_row["TileData"]))
                 self.assertEqual(td_json["Ground"][2][3]["X"], 1)
                 self.assertEqual(td_json["Mask 2"][2][3]["X"], 2)
-                self.assertEqual(td_json["Fringe 2"][2][3]["X"], 3)
+                self.assertEqual(td_json["Fringe 1"][2][3]["X"], 3)  # FAnim is Fringe's 2nd frame
             finally:
                 conn.close()
 
@@ -372,6 +382,8 @@ class TestCrossFamilyEndToEndAndPixelFidelity(unittest.TestCase):
         conv_args = ["convert", str(src), "-o", str(out_dir), "--report-json", str(rep_json)]
         if skip_audio:
             conv_args.append("--skip-audio")
+        else:
+            conv_args.append("--keep-midi")
         conv = _run_cli(*conv_args)
         self.assertEqual(conv.returncode, 0, conv.stderr)
         report = json.loads(rep_json.read_text(encoding="utf-8"))
@@ -525,13 +537,15 @@ class TestCrossFamilyEndToEndAndPixelFidelity(unittest.TestCase):
             self.assertGreater(len(oggs), 0)
             self.assertTrue(all(is_ogg_vorbis(o) for o in oggs))
 
-            # 2. Eight Destinies: 60 maps, 69 local events, healing spell negative VitalDiff
+            # 2. Eight Destinies: 60 maps, healing spells with a negative VitalDiff, and as events
+            #    40 shops, 19 signs, 9 banks, 11 doors, a door switch, a notice, a talking shopkeeper,
+            #    2 scripted tiles, 1 scripted spell and the maps' boot points
             ed_out = Path(td) / "ed"
             ed_ins, ed_rep = self._convert_and_verify("games/eight_destinies", ed_out, skip_audio=True)
             self.assertEqual(ed_ins["variant"], "eight_destinies")
             self.assertEqual(ed_rep["counts"]["maps"], 60)
             self.assertEqual(ed_rep["counts"]["items"], 193)
-            self.assertEqual(ed_rep["counts"]["events"], 69)
+            self.assertEqual(ed_rep["counts"]["events"], 86)
             conn = sqlite3.connect(str(ed_out / "Server/resources/gamedata.db"))
             try:
                 for (vd_json,) in conn.execute(
