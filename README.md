@@ -4,6 +4,10 @@ A reverse-engineering, preservation, and modernization toolkit for **PlayerWorld
 
 Built in the evidence-driven tradition of [OpenOutwars](https://github.com/CodaLilitari/OpenOutwars).
 
+![A village seen from above, with thatched stone houses, trees and a winged fountain. A baker, a mage, a child and a purple mushroom monster walk around in it. At the edges are the health bars, the chat and the menu of the Intersect client.](docs/images/eclipse-origins-town.png)
+
+*Eclipse Origins 3.0, converted by OpenEcliptic and running in Intersect. The artwork belongs to its owners, see [docs/images](docs/images/README.md).*
+
 ## Project status (`0.2.0`, not released yet)
 
 - **Converter:** reads games of three engine families and writes a complete Intersect project: database, settings, pictures and sounds. All 27 archives of the test corpus convert, and all 27 results start in the real Intersect server without an error.
@@ -98,7 +102,7 @@ Compiled-only VB6 distributions (`playerworlds_1.4.2`, `eclipsetotal_1.0`, `midg
 
 ## Bring your own files & reproducible corpus hydration
 
-This repository contains **code, specifications, checksums, and reproducible tooling only**. It never ships third-party legacy engine binaries, ActiveX/VB6 runtimes, upstream source clones, game databases, tilesets, sprites, paperdolls, audio, maps, or extracted community game assets.
+This repository contains **code, specifications, checksums, and reproducible tooling only**. It never ships third-party legacy engine binaries, ActiveX/VB6 runtimes, upstream source clones, game databases, tilesets, sprites, paperdolls, audio, maps, or extracted community game assets. The only exceptions are a few screenshots of converted games in [docs/images](docs/images/README.md), which the license does not cover.
 
 To hydrate the local gitignored `archives/` and `upstream/` test corpus from the exact pinned public URLs and SHA-256 checksums in [docs/corpus_manifest.json](docs/corpus_manifest.json) (30 entries, `463.17 MB` total downloadable payloads):
 
@@ -154,6 +158,7 @@ docs/CONVERSION_RULES.md     Every game rule: where it comes from and what it be
 docs/LEGACY_FORMATS.md       Byte-exact PlayerWorlds / Eclipse VB6 format specification
 docs/INTERSECT_SCHEMA.md     Live upstream Intersect v0.8.0-beta SQLite, LZ4Pickler & asset spec
 docs/VERIFICATION_REPORT.md  How it was tested, what was wrong before, and the 27-archive matrix
+docs/images/                 Screenshots of converted games, not covered by the license
 LICENSE                      Apache License, Version 2.0
 LICENSE-ADDENDUM.md          OpenEcliptic AI Attribution Addendum
 NOTICE                       Copyright and Section 4(d) attribution notices
@@ -164,7 +169,7 @@ output/                      Generated Intersect project outputs (gitignored, ne
 
 ## Contributing & evidence discipline
 
-- **Never commit third-party game files, binaries, upstream checkouts, or packaging artifacts.** `.gitignore` strictly ignores `archives/`, `upstream/`, `output/`, `*.egg-info/`, `build/`, `dist/`, `.venv/`, `__pycache__/`, executables/DLLs/OCXs, archives, and SQLite databases, but always verify `git status` before staging.
+- **Never commit third-party game files, binaries, upstream checkouts, or packaging artifacts.** `.gitignore` strictly ignores `archives/`, `upstream/`, `output/`, `*.egg-info/`, `build/`, `dist/`, `.venv/`, `__pycache__/`, executables/DLLs/OCXs, archives, and SQLite databases, but always verify `git status` before staging. The only exceptions are screenshots of a converted game while it runs. They go into `docs/images/`, each with a line in the [README there](docs/images/README.md) that says what it shows and whose artwork it is.
 - **Ground every format claim in primary evidence.** Cite exact VB6/C# source files, struct layouts, offsets, or test fixture receipts. Label guesses clearly and update docs directly when measurements supersede them.
 - **Credits:** Add yourself to the Credits section below when you contribute; AI collaborators are also credited by name in [NOTICE](NOTICE), protected by [LICENSE-ADDENDUM.md](LICENSE-ADDENDUM.md).
 
@@ -180,3 +185,5 @@ PlayerWorlds, Mirage Source, Eclipse, community games made with them, and Inters
 ## License
 
 [Apache License 2.0](LICENSE) with the [OpenEcliptic AI Attribution Addendum](LICENSE-ADDENDUM.md). Redistributions, modified or not, must keep the credits in [NOTICE](NOTICE), including those for the project's AI collaborators.
+
+The pictures in [docs/images](docs/images/README.md) are excluded from the license: they show other people's artwork, which belongs to its owners.

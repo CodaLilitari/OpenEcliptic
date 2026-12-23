@@ -1,5 +1,6 @@
 # Never commit third-party legacy engines, binaries, game assets, databases, or upstream clones.
 # Point OpenEcliptic tools at your own local copies instead.
+# The only exceptions are screenshots of converted games, in docs/images/ (see the README there).
 archives/
 upstream/
 output/

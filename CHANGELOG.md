@@ -33,6 +33,7 @@ A converted game now plays like the original, not only looks like it. [docs/VERI
 - Engines are recognised by the game's own folders only, not by the whole path.
 - Games of unknown engines say so instead of only printing `PASSED`.
 - `pyproject.toml` states the license in the current form. The old one stops installing in February 2027.
+- Screenshots of converted games are allowed in `docs/images/`. They are the only third-party artwork here, and the license does not cover them.
 
 ## 0.1.0 (16 December 2026)
 
