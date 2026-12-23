@@ -22,6 +22,7 @@ from ..ir import (
     TileAttrType as T,
     TilesetSliceRef,
 )
+from ..progress import Progress, Step, silent
 from . import events as ev
 from .animated_tiles import AUTOTILE_ANIMATED, AnimatedTiles
 from .layout import DIRECTIONS, OPPOSITE, STEP, Chunk, MapLayout, is_open
@@ -77,6 +78,8 @@ _SLOTS: tuple[_Slot, ...] = (
     _Slot("Fringe 5", True, ("fringe5",)),
 )
 _SLOT_OF = {name: slot for slot in _SLOTS for name in (*slot.still, *slot.moving)}
+LAYERS_BELOW_PLAYER = tuple(slot.layer for slot in _SLOTS if not slot.above_player)
+LAYERS_ABOVE_PLAYER = tuple(slot.layer for slot in _SLOTS if slot.above_player)
 _DEFAULT_LAYERS = ("Ground", "Mask 1", "Mask 2", "Fringe 1", "Fringe 2")
 
 DOOR_OPEN_MS = 5000  # Every engine closes its doors after five seconds
@@ -109,8 +112,11 @@ def _blocked() -> ev.Json:
     return _attribute("MapBlockedAttribute")
 
 
-def _layer_key(name: str) -> str:
-    return name.strip().lower().replace(" ", "")
+def find_layer(name: str) -> tuple[str, bool] | None:
+    """The Intersect layer of a legacy layer, and whether it holds the other frame of an animation."""
+    key = name.strip().lower().replace(" ", "")
+    slot = _SLOT_OF.get(key)
+    return (slot.layer, key in slot.moving) if slot else None
 
 
 def used_layers(maps: dict[int, LegacyMap]) -> tuple[list[str], list[str], list[str]]:
@@ -119,11 +125,11 @@ def used_layers(maps: dict[int, LegacyMap]) -> tuple[list[str], list[str], list[
     for m in maps.values():
         for tile in m.tiles:
             for name in tile.layers:
-                slot = _SLOT_OF.get(_layer_key(name))
-                if slot is not None:
-                    used.add(slot.layer)
-    lower = [s.layer for s in _SLOTS if not s.above_player and s.layer in used]
-    upper = [s.layer for s in _SLOTS if s.above_player and s.layer in used]
+                layer = find_layer(name)
+                if layer is not None:
+                    used.add(layer[0])
+    lower = [name for name in LAYERS_BELOW_PLAYER if name in used]
+    upper = [name for name in LAYERS_ABOVE_PLAYER if name in used]
     return lower, upper[:1], upper[1:]
 
 
@@ -174,9 +180,12 @@ class MapWriter:
         self._canvases: dict[uuid.UUID, _Canvas] = {}
         self._taken: set[tuple[int, int]] = set()  # Tiles that hold an event
 
-    def write_all(self) -> None:
-        for _, m in sorted(self.session.project.maps.items()):
+    def write_all(self, progress: Progress = silent) -> None:
+        maps = self.session.project.maps
+        for done, (_, m) in enumerate(sorted(maps.items())):
+            progress(Step.MAPS, done, len(maps))
             self._write_map(m)
+        progress(Step.MAPS, len(maps), len(maps))
         self._write_trade_command()
         folder_id = self.session.guids.get("singleton", "map_folders")
         self.session.insert(
@@ -259,12 +268,11 @@ class MapWriter:
         canvas, x, y = self._canvas(tile.x, tile.y)
         pictures: dict[str, dict[str, LegacyTileLayer]] = {}
         for name, layer in tile.layers.items():
-            slot = _SLOT_OF.get(_layer_key(name))
-            if slot is None:
+            place = find_layer(name)
+            if place is None:
                 self.counts["unknown layer"] += 1
                 continue
-            part = "moving" if _layer_key(name) in slot.moving else "still"
-            pictures.setdefault(slot.layer, {})[part] = layer
+            pictures.setdefault(place[0], {})["moving" if place[1] else "still"] = layer
         if tile.attr.kind in (T.KEY, T.DOOR):
             pictures.pop("Mask 1", None)  # The door event draws it (_place_door)
 
@@ -637,7 +645,7 @@ class MapWriter:
 
     def _door_picture(self, tile: LegacyTile) -> ev.Json | None:
         for name, layer in tile.layers.items():
-            if _layer_key(name) in ("mask", "mask1"):
+            if find_layer(name) == ("Mask 1", False):
                 ref = self._tile_ref(layer)
                 if ref is not None:
                     return ev.tile_graphic(ref.filename, ref.tile_x, ref.tile_y)

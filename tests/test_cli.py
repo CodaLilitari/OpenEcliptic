@@ -57,7 +57,7 @@ class TestConvert(unittest.TestCase):
 
     def test_staff_events_only_on_request(self) -> None:
         for arguments, expected in (([], False), (["--keep-staff-events"], True)):
-            with mock.patch("openecliptic.cli.write_intersect_project") as writer:
+            with mock.patch("openecliptic.job.write_intersect_project") as writer:
                 writer.side_effect = RuntimeError("far enough")
                 with self.assertRaisesRegex(RuntimeError, "far enough"):
                     self.convert(*arguments)
@@ -90,7 +90,7 @@ class TestConvert(unittest.TestCase):
         code, _, err = self.convert()
         self.assertEqual(code, 2)
         self.assertTrue(err.startswith("Error: "), err)
-        with mock.patch("openecliptic.cli.convert_assets", side_effect=PermissionError("locked")):
+        with mock.patch("openecliptic.job.convert_assets", side_effect=PermissionError("locked")):
             self.assertIn("close it first", self.convert()[2])
 
     def test_output_inside_the_game_is_refused(self) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -54,6 +55,10 @@ _SUBSTANTIVE_ROOT_FILES = {
     "tiles.bmp",
     "sprites.bmp",
 }
+
+# How far the search for programs and VB6 modules goes, see _program_files()
+_MAX_DEPTH = 10
+_MAX_FOLDERS = 5000
 
 
 def unwrap_project_root(root: Path) -> Path:
@@ -305,9 +310,29 @@ def _detect_gfx_ext(graphics_dir: Path | None) -> str:
     return ""
 
 
-def _read_vbp_hints(root: Path) -> dict[str, str]:
+def _program_files(root: Path) -> dict[str, list[Path]]:
+    """The VB6 projects, modules and programs below ``root``, by extension.
+
+    Old games are a few folders deep. Somebody who picks a whole disk by mistake should get an
+    answer too, so the search has limits.
+    """
+    found: dict[str, list[Path]] = {".vbp": [], ".bas": [], ".exe": []}
+    top = len(root.parts)
+    for seen, (folder, subfolders, names) in enumerate(os.walk(root)):
+        if seen >= _MAX_FOLDERS:
+            break
+        if len(Path(folder).parts) - top >= _MAX_DEPTH:
+            subfolders.clear()
+        for name in names:
+            extension = os.path.splitext(name)[1].lower()
+            if extension in found:
+                found[extension].append(Path(folder, name))
+    return found
+
+
+def _read_vbp_hints(projects: list[Path]) -> dict[str, str]:
     hints: dict[str, str] = {}
-    for vbp in sorted(root.rglob("*.vbp"))[:6]:
+    for vbp in sorted(projects)[:6]:
         try:
             txt = vbp.read_text(encoding="cp1252", errors="replace")
         except OSError:
@@ -419,13 +444,12 @@ def _detect_family_b_or_ed_dims(
     return width, height, dyn_off, est_stride
 
 
-def _check_compiled_only(root: Path) -> bool:
+def _check_compiled_only(root: Path, files: dict[str, list[Path]]) -> bool:
     has_engine_bas = any(
         "plugins" not in {part.lower() for part in p.relative_to(root).parts}
-        for p in root.rglob("*.bas")
+        for p in files[".bas"]
     )
-    has_exe = any(root.rglob("*.exe"))
-    return (not has_engine_bas) and has_exe
+    return not has_engine_bas and bool(files[".exe"])
 
 
 def _infer_sprite_layout_from_chars(graphics_dir: Path | None, default: SpriteLayout) -> SpriteLayout:
@@ -685,7 +709,8 @@ def detect_engine(
     raw_path = Path(path).resolve()
     root = unwrap_project_root(raw_path)
     server_dir, client_dir, graphics_dir, music_dir, sound_dir = _locate_dirs(root)
-    compiled_only = _check_compiled_only(root)
+    program_files = _program_files(root)
+    compiled_only = _check_compiled_only(root, program_files)
     notes: list[str] = []
     if root != raw_path:
         notes.append(f"Unwrapped single-child archive folder -> {root.name}")
@@ -705,7 +730,7 @@ def detect_engine(
             confidence=1.0,
         )
 
-    vbp_hints = _read_vbp_hints(root)
+    vbp_hints = _read_vbp_hints(program_files[".vbp"])
     gfx_ext = _detect_gfx_ext(graphics_dir)
     # The names of the game's own folders. What lies above them says nothing about the engine.
     path_hint_lower = " ".join((raw_path.name, *root.relative_to(raw_path).parts)).lower()

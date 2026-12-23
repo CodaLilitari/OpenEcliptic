@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .. import __version__
 from ..ir import AssetManifest, ConversionReport, LegacyClass, LegacyMap, LegacyProject
+from ..progress import Progress, Step, silent
 from . import records
 from .animated_tiles import AnimatedTiles
 from .boot_points import write_boot_points
@@ -53,6 +54,7 @@ def write_intersect_project(
     verify: bool = True,
     overwrite: bool = False,
     keep_staff_events: bool = False,
+    progress: Progress = silent,
 ) -> ConversionReport:
     """Write ``Server/``, ``Client/`` and ``Editor/`` for a parsed game.
 
@@ -111,7 +113,7 @@ def write_intersect_project(
             session, session.layout, [*layers[0], *layers[1], *layers[2]], animated,
             compress=compress_maps,
         )
-        map_writer.write_all()
+        map_writer.write_all(progress)
         _note_staff_events(session.events.staff_events, warnings)
         write_boot_points(session)
         animated.save()
@@ -127,6 +129,7 @@ def write_intersect_project(
         conn.close()
         unfinished.unlink(missing_ok=True)
 
+    progress(Step.CHECK, 0, 1)
     server_config = build_server_config(
         project,
         map_width=size[0],
@@ -212,6 +215,7 @@ def write_intersect_project(
     )
     _write_json(out_root / "conversion_report.json", report.to_dict())
     (out_root / "CONVERSION_REPORT.md").write_text(report.to_markdown(), encoding="utf-8")
+    progress(Step.CHECK, 1, 1)
     return report
 
 

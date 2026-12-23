@@ -9,58 +9,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from openecliptic import __version__
-from openecliptic.assets import convert_assets
-from openecliptic.detect import detect_engine
+from openecliptic import __version__, job
+from openecliptic.ir import ConversionReport
 from openecliptic.intersect.verify import verify_gamedata_db
-from openecliptic.intersect.writer import write_intersect_project
-from openecliptic.ir import ConversionReport, EngineProfile, EngineVariant
-from openecliptic.parsers import parse_legacy_project
+from openecliptic.progress import Progress, Step
 from openecliptic.vb6_probe import probe_target
 
 _SHOWN = 12  # Entries of a list on the screen. The report file has them all
-
-# Short names for --family, next to the names of all variants
-_ALIASES: dict[str, EngineVariant] = {
-    "ms3": EngineVariant.MS303,
-    "pw": EngineVariant.PLAYERWORLDS_142,
-    "playerworlds": EngineVariant.PLAYERWORLDS_142,
-    "ee": EngineVariant.ECLIPSE_EVOLUTION_27,
-    "eclipse_evolution": EngineVariant.ECLIPSE_EVOLUTION_27,
-    "es": EngineVariant.ECLIPSE_STABLE,
-    "eo": EngineVariant.ECLIPSE_ORIGINS_30,
-    "eclipse_origins": EngineVariant.ECLIPSE_ORIGINS_30,
-    "ew": EngineVariant.ECLIPSE_WORLDS_127,
-    "csde": EngineVariant.CRYSTALSHIRE_DE,
-}
-# A family alone: what was detected if it belongs there, otherwise the family's main engine
-_FAMILIES: dict[str, EngineVariant] = {
-    "a": EngineVariant.MS303,
-    "b": EngineVariant.ECLIPSE_STABLE,
-    "c": EngineVariant.ECLIPSE_ORIGINS_30,
-}
-
-
-def _detect(legacy_dir: Path, wanted: str | None) -> EngineProfile:
-    """Detect the engine, or build the profile of the one that ``--family`` names."""
-    if not wanted:
-        return detect_engine(legacy_dir)
-    name = wanted.strip().lower()
-    family = name.removeprefix("family_")
-    if family in _FAMILIES:
-        detected = detect_engine(legacy_dir)
-        if detected.variant.family == _FAMILIES[family].family:
-            return detected
-        variant = _FAMILIES[family]
-    elif name in _ALIASES:
-        variant = _ALIASES[name]
-    else:
-        try:
-            variant = EngineVariant(name)
-        except ValueError:
-            known = ", ".join(v.value for v in EngineVariant if v != EngineVariant.UNKNOWN)
-            raise ValueError(f"Unknown engine {wanted!r} for --family. Known are: {known}") from None
-    return detect_engine(legacy_dir, variant_override=variant)
 
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
@@ -70,11 +25,11 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         return 2
 
     try:
-        profile = _detect(legacy_dir, args.family)
-    except ValueError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        profile = job.recognise(legacy_dir, args.family)
+    except job.UnknownEngineError as exc:
+        print(f"Error: --family: {exc}", file=sys.stderr)
         return 2
-    project = parse_legacy_project(legacy_dir, profile=profile)
+    project = job.parse_legacy_project(legacy_dir, profile=profile)
     probe = probe_target(legacy_dir)
 
     summary: dict[str, Any] = {
@@ -186,14 +141,14 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         print(f"Error: legacy directory does not exist: {legacy_dir}", file=sys.stderr)
         return 2
 
-    if out_dir == legacy_dir or legacy_dir in out_dir.parents:
+    if job.is_inside(out_dir, legacy_dir):
         print(
             f"Error: the output folder {out_dir} lies inside the legacy game. "
             "Choose a folder outside of it, so that the original stays untouched.",
             file=sys.stderr,
         )
         return 2
-    existing = out_dir / "Server" / "resources" / "gamedata.db"
+    existing = job.database_of(out_dir)
     if existing.exists() and not args.force:
         print(
             f"Error: {existing} already exists. Converting again would replace it, with "
@@ -208,38 +163,31 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         return 2
 
     try:
-        profile = _detect(legacy_dir, args.family)
-    except ValueError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        profile = job.recognise(legacy_dir, args.family)
+    except job.UnknownEngineError as exc:
+        print(f"Error: --family: {exc}", file=sys.stderr)
         return 2
-    project = parse_legacy_project(legacy_dir, profile=profile)
-    client_res = out_dir / "Client" / "resources"
+    project = job.parse_legacy_project(legacy_dir, profile=profile)
     try:
-        manifest = convert_assets(
-            profile,
-            client_res,
-            color_key=args.color_key,
-            skip_audio=args.skip_audio,
-            max_assets=args.max_assets,
-            max_tileset_height=args.max_tileset_height,
+        report = job.convert(
+            project,
+            out_dir,
+            overwrite=args.force,
+            keep_staff_events=args.keep_staff_events,
             soundfont=args.soundfont,
             keep_midi=args.keep_midi,
-            progress=lambda message: print(message, flush=True),
+            skip_audio=args.skip_audio,
+            color_key=args.color_key,
+            max_assets=args.max_assets,
+            max_tileset_height=args.max_tileset_height,
+            compress_maps=not args.no_compress,
+            editor_copy=not args.no_editor_mirror,
+            verify=not args.no_verify,
+            progress=_announce_music(),
         )
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
-
-    report = write_intersect_project(
-        project,
-        manifest,
-        out_dir,
-        compress_maps=not args.no_compress,
-        mirror_editor_resources=not args.no_editor_mirror,
-        verify=not args.no_verify,
-        overwrite=args.force,
-        keep_staff_events=args.keep_staff_events,
-    )
 
     if args.report_json:
         rpath = Path(args.report_json)
@@ -248,6 +196,19 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 
     _print_report(report, legacy_dir, out_dir)
     return 1 if report.errors else 0
+
+
+def _announce_music() -> Progress:
+    """Only the music can take minutes, so that is the only step worth a line."""
+    announced = False
+
+    def show(step: Step, done: int, total: int) -> None:
+        nonlocal announced
+        if step == Step.MUSIC and total > done and not announced:
+            announced = True
+            print(f"Converting {total} music track(s) to .ogg ...", flush=True)
+
+    return show
 
 
 def _print_report(report: ConversionReport, legacy_dir: Path, out_dir: Path) -> None:

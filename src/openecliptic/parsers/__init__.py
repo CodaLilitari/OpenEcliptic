@@ -48,6 +48,6 @@ def parse_legacy_project(
     project = LegacyProject(profile=resolved_profile, game_name=resolved_profile.root_dir.name)
     project.warnings.append(
         "The engine of this game was not recognised, so only its pictures and sounds can be "
-        "converted. If you know which engine it uses, name it with --family."
+        "converted. If you know which engine it uses, name it (command line: --family)."
     )
     return project

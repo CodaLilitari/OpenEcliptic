@@ -1064,7 +1064,7 @@ class OriginsEventTranslator:
             return self._lose(
                 "Event that makes players staff",
                 "Left out on purpose: on a live server it would give strangers admin rights. "
-                "Convert with --keep-staff-events to keep it.",
+                "There is an option that keeps it (command line: --keep-staff-events).",
                 f"access level {level}",
             )
         self.ctx.staff_events.append(self._where())

@@ -6,14 +6,28 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
-from collections.abc import Callable, Iterable
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+import threading
+from collections.abc import Iterable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor, wait
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import TypeVar
 
 from openecliptic.assets.graphics import find_child_ci, find_path_ci
+from openecliptic.assets.sndfile import SoundLibrary, find_sound_library
 from openecliptic.ir import AssetManifest, EngineProfile
+from openecliptic.progress import Progress, Step, silent
+
+T = TypeVar("T")
+
+# The Windows program brings FluidSynth and a SoundFont along, see packaging/build_windows.py
+_OWN_TOOLS = Path(sys._MEIPASS, "music") if hasattr(sys, "_MEIPASS") else None
+_NO_CONVERTER = "neither ffmpeg nor libsndfile is installed"
+
+# The window has no console, and Windows would open one for every program it starts
+_NO_CONSOLE: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 MUSIC_AUDIO_EXTS: tuple[str, ...] = (".ogg", ".mp3", ".wav", ".wma", ".flac", ".mp2", ".asf")
 MIDI_EXTS: tuple[str, ...] = (".mid", ".midi")
@@ -29,13 +43,58 @@ DEFAULT_SOUNDFONT_PATHS: tuple[Path, ...] = (
 )
 SOUNDFONT_FOLDERS: tuple[Path, ...] = (
     Path("/usr/share/sounds/sf2"), Path("/usr/share/soundfonts"),  # Linux
-    Path("/usr/local/share/soundfonts"), Path("/opt/homebrew/share/soundfonts"),  # macOS
+    Path(os.path.expanduser("~/Library/Audio/Sounds/Banks")),  # macOS
+    Path("/usr/local/share/soundfonts"), Path("/opt/homebrew/share/soundfonts"),  # Homebrew
     Path("C:/soundfonts"), Path("C:/ProgramData/soundfonts"),  # Windows
 )
 
 # FluidSynth's own setting is 0.2, which leaves old tracks far below recorded music. With this one,
 # nine out of ten of the corpus still stay clear of clipping
 _FLUIDSYNTH_GAIN = "0.35"
+
+
+class Programs:
+    """The helper programs of one conversion, so that cancelling can stop them all at once."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._running: set[subprocess.Popen[str]] = set()
+        self._stopped = False
+
+    def run(self, command: list[str], result: Path, *, timeout: int = 600) -> str:
+        """Run a program that writes ``result``. Returns what went wrong, or an empty string."""
+        with self._lock:
+            if self._stopped:
+                return "the conversion was cancelled"
+            try:
+                program = subprocess.Popen(
+                    command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+                    creationflags=_NO_CONSOLE,
+                )
+            except OSError as exc:
+                return str(exc)
+            self._running.add(program)
+        try:
+            _, said = program.communicate(timeout=timeout)
+            error = said.strip() or f"exit code {program.returncode}"
+            if program.returncode == 0 and result.is_file() and result.stat().st_size > 0:
+                return ""
+        except subprocess.TimeoutExpired:
+            error = f"it was not finished after {timeout} seconds"
+            program.kill()
+            program.communicate()
+        finally:
+            with self._lock:
+                self._running.discard(program)
+        result.unlink(missing_ok=True)  # Half a file is worse than none
+        return error
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            for program in self._running:
+                program.kill()
 
 
 @dataclass(frozen=True)
@@ -47,6 +106,8 @@ class AudioToolchain:
     timidity: str | None
     soundfont: Path | None
     vorbis_encoder: str | None = None  # "libvorbis" or "vorbis"
+    sndfile: SoundLibrary | None = None  # Does most of what ffmpeg can
+    programs: Programs = field(default_factory=Programs, compare=False, repr=False)
 
 
 def find_soundfont(explicit_soundfont: Path | None = None) -> Path | None:
@@ -58,7 +119,7 @@ def find_soundfont(explicit_soundfont: Path | None = None) -> Path | None:
     for candidate in DEFAULT_SOUNDFONT_PATHS:
         if candidate.exists() and candidate.is_file():
             return candidate
-    for search_dir in SOUNDFONT_FOLDERS:
+    for search_dir in (*SOUNDFONT_FOLDERS, *([_OWN_TOOLS] if _OWN_TOOLS else [])):
         if search_dir.exists() and search_dir.is_dir():
             for sf in sorted(search_dir.iterdir()):
                 if sf.is_file() and sf.suffix.lower() == ".sf2":
@@ -72,10 +133,12 @@ def _detect_vorbis_encoder(ffmpeg_bin: str | None) -> str | None:
     try:
         proc = subprocess.run(
             [ffmpeg_bin, "-hide_banner", "-encoders"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=10,
             check=False,
+            creationflags=_NO_CONSOLE,
         )
         out = proc.stdout + "\n" + proc.stderr
         if "libvorbis" in out:
@@ -87,11 +150,20 @@ def _detect_vorbis_encoder(ffmpeg_bin: str | None) -> str | None:
     return "libvorbis"
 
 
+def _find_program(name: str, folder: Path | None = None) -> str | None:
+    """Like ``shutil.which``, but never in the current folder, where Windows looks first.
+
+    That folder may be the old game, and nobody knows where that came from.
+    """
+    found = shutil.which(name, path=str(folder) if folder else None)
+    return found if found and os.path.isabs(found) else None
+
+
 def detect_audio_tools(soundfont: Path | None = None) -> AudioToolchain:
     """Detect available ffmpeg, fluidsynth, timidity, and GM soundfont at runtime."""
-    ffmpeg = shutil.which("ffmpeg")
-    fluidsynth = shutil.which("fluidsynth")
-    timidity = shutil.which("timidity")
+    ffmpeg = _find_program("ffmpeg")
+    fluidsynth = _find_program("fluidsynth", _OWN_TOOLS) or _find_program("fluidsynth")
+    timidity = _find_program("timidity")
     sf = find_soundfont(soundfont)
     enc = _detect_vorbis_encoder(ffmpeg)
     return AudioToolchain(
@@ -100,12 +172,13 @@ def detect_audio_tools(soundfont: Path | None = None) -> AudioToolchain:
         timidity=timidity,
         soundfont=sf,
         vorbis_encoder=enc,
+        sndfile=find_sound_library(fluidsynth),
     )
 
 
 def missing_midi_tools(tools: AudioToolchain) -> list[str]:
     """What has to be installed before MIDI music can be converted."""
-    if tools.timidity and tools.ffmpeg:
+    if tools.timidity and (tools.ffmpeg or tools.sndfile):
         return []
     needed = (("FluidSynth", tools.fluidsynth), ("a SoundFont (.sf2)", tools.soundfont))
     return [name for name, found in needed if not found]
@@ -152,68 +225,25 @@ def _sanitize_stem(name: str) -> str:
     return stem or "audio"
 
 
-def _run(command: list[str], result: Path, *, timeout: int = 600) -> str:
-    """Run a program that writes ``result``. Returns what went wrong, or an empty string."""
-    try:
-        done = subprocess.run(
-            command, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8",
-            errors="replace", timeout=timeout, check=False,
-        )
-        error = done.stderr.strip() or f"exit code {done.returncode}"
-        if done.returncode == 0 and result.is_file() and result.stat().st_size > 0:
-            return ""
-    except subprocess.TimeoutExpired:
-        error = f"it was not finished after {timeout} seconds"
-    except OSError as exc:
-        error = str(exc)
-    result.unlink(missing_ok=True)  # Half a file is worse than none
-    return error
+def _ffmpeg(tools: AudioToolchain, src: Path, dst: Path, *encoding: str) -> str:
+    """Returns what went wrong, or an empty string."""
+    quiet = ["-y", "-hide_banner", "-loglevel", "error"]
+    command = [str(tools.ffmpeg), *quiet, "-i", str(src), "-vn", *encoding, str(dst)]
+    return tools.programs.run(command, dst)
 
 
-def _run_ffmpeg_to_wav(ffmpeg_bin: str, src: Path, dst: Path) -> tuple[bool, str]:
-    cmd = [
-        ffmpeg_bin,
-        "-y",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        str(src),
-        "-vn",
-        "-c:a",
-        "pcm_s16le",
-        str(dst),
-    ]
-    error = _run(cmd, dst)
-    return not error, error
+def _to_wav(tools: AudioToolchain, src: Path, dst: Path) -> str:
+    if not tools.ffmpeg:
+        return tools.sndfile.convert(src, dst) if tools.sndfile else _NO_CONVERTER
+    return _ffmpeg(tools, src, dst, "-c:a", "pcm_s16le")
 
 
-def _run_ffmpeg_to_ogg(
-    ffmpeg_bin: str,
-    src: Path,
-    dst: Path,
-    encoder: str | None = "libvorbis",
-) -> tuple[bool, str]:
-    enc = encoder or "libvorbis"
-    cmd = [
-        ffmpeg_bin,
-        "-y",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        str(src),
-        "-vn",
-        "-c:a",
-        enc,
-    ]
-    if enc == "libvorbis":
-        cmd.extend(["-q:a", "4"])
-    else:
-        cmd.extend(["-strict", "-2", "-q:a", "4"])
-    cmd.append(str(dst))
-    error = _run(cmd, dst)
-    return not error, error
+def _to_ogg(tools: AudioToolchain, src: Path, dst: Path) -> str:
+    if not tools.ffmpeg:
+        return tools.sndfile.convert(src, dst) if tools.sndfile else _NO_CONVERTER
+    encoder = tools.vorbis_encoder or "libvorbis"
+    experimental = [] if encoder == "libvorbis" else ["-strict", "-2"]
+    return _ffmpeg(tools, src, dst, "-c:a", encoder, *experimental, "-q:a", "4")
 
 
 def convert_sound_file(
@@ -233,12 +263,9 @@ def convert_sound_file(
         shutil.copy2(src, dst)
         return out_name, None
 
-    if not tools.ffmpeg:
-        return None, f"Cannot transcode sound '{src.name}' to .wav: ffmpeg not found."
-
-    ok, err = _run_ffmpeg_to_wav(tools.ffmpeg, src, dst)
-    if not ok:
-        return None, f"Failed to transcode sound '{src.name}' to .wav: {err}"
+    error = _to_wav(tools, src, dst)
+    if error:
+        return None, f"The sound '{src.name}' could not be converted: {error}"
     return out_name, None
 
 
@@ -256,12 +283,9 @@ def convert_music_file(
         shutil.copy2(src, dst)
         return out_name, None
 
-    if not tools.ffmpeg:
-        return None, f"Cannot transcode music '{src.name}' to .ogg: ffmpeg not found."
-
-    ok, err = _run_ffmpeg_to_ogg(tools.ffmpeg, src, dst, encoder=tools.vorbis_encoder)
-    if not ok:
-        return None, f"Failed to transcode music '{src.name}' to .ogg: {err}"
+    error = _to_ogg(tools, src, dst)
+    if error:
+        return None, f"The music '{src.name}' could not be converted: {error}"
     return out_name, None
 
 
@@ -295,21 +319,19 @@ def _play_midi(src: Path, dst: Path, tools: AudioToolchain) -> str:
     fluidsynth = [str(tools.fluidsynth), "-ni", "-g", _FLUIDSYNTH_GAIN, "-r", "44100"]
     tracks = [str(tools.soundfont), str(src)]
     if use_fluidsynth:
-        error = _run([*fluidsynth, "-T", "oga", "-F", str(dst), *tracks], dst)
+        error = tools.programs.run([*fluidsynth, "-T", "oga", "-F", str(dst), *tracks], dst)
         if not error:
             return ""
-    if not tools.ffmpeg:
+    if not (tools.ffmpeg or tools.sndfile):
         return error
     # A FluidSynth without libsndfile, or TiMidity: through a .wav file
     with tempfile.TemporaryDirectory(prefix="openecliptic_midi_") as folder:
         wav = Path(folder) / "track.wav"
         if use_fluidsynth:
-            error = _run([*fluidsynth, "-F", str(wav), *tracks], wav)
+            error = tools.programs.run([*fluidsynth, "-F", str(wav), *tracks], wav)
         else:
-            error = _run([str(tools.timidity), str(src), "-Ow", "-o", str(wav)], wav)
-        if not error:
-            _, error = _run_ffmpeg_to_ogg(tools.ffmpeg, wav, dst, encoder=tools.vorbis_encoder)
-    return error
+            error = tools.programs.run([str(tools.timidity), str(src), "-Ow", "-o", str(wav)], wav)
+        return error or _to_ogg(tools, wav, dst)
 
 
 # ---------------------------------------------------------------------------
@@ -395,6 +417,29 @@ def _list_audio_files(directory: Path | None, exts: Iterable[str]) -> list[Path]
     return files
 
 
+def _results(
+    tracks: list[Future[T]], before: int, total: int, progress: Progress
+) -> Iterator[T]:
+    """The finished tracks in their order. ``progress`` is asked all the time: it may cancel."""
+    for track in tracks:
+        while True:
+            done = before + sum(t.done() for t in tracks)
+            progress(Step.MUSIC, min(done, total), total)
+            if track.done():
+                break
+            wait([track], timeout=0.2)
+        yield track.result()
+
+
+def count_midi_tracks(profile: EngineProfile) -> int:
+    """How many tracks have to be played and recorded. Recordings of the same name come first."""
+    folder = resolve_music_dir(profile)
+    if folder is None:
+        return 0
+    recorded = {p.stem.lower() for p in _list_audio_files(folder, MUSIC_AUDIO_EXTS)}
+    return sum(p.stem.lower() not in recorded for p in _list_audio_files(folder, MIDI_EXTS))
+
+
 def convert_all_audio(
     profile: EngineProfile,
     out_resources_dir: Path,
@@ -404,11 +449,11 @@ def convert_all_audio(
     soundfont: Path | None = None,
     tools: AudioToolchain | None = None,
     keep_midi: bool = False,
-    progress: Callable[[str], None] = lambda message: None,
+    progress: Progress = silent,
 ) -> AssetManifest:
     """Convert legacy music (-> .ogg) and sounds (-> .wav) into `out_resources_dir`.
 
-    ``keep_midi`` leaves MIDI music for later. ``progress`` is told about work that takes long.
+    ``keep_midi`` leaves MIDI music for later.
     """
     out_music_dir = out_resources_dir / "music"
     out_sounds_dir = out_resources_dir / "sounds"
@@ -426,7 +471,8 @@ def convert_all_audio(
         snd_files = _list_audio_files(sound_dir, SOUND_EXTS)
         if max_assets is not None:
             snd_files = snd_files[:max_assets]
-        for src in snd_files:
+        for done, src in enumerate(snd_files):
+            progress(Step.SOUNDS, done, len(snd_files))
             out_name, warn = convert_sound_file(src, out_sounds_dir, toolchain)
             if warn:
                 manifest.warnings.append(warn)
@@ -444,11 +490,14 @@ def convert_all_audio(
             remaining = max(0, max_assets - len(non_midi))
             midi_files = midi_files[:remaining]
 
-        with ThreadPoolExecutor(os.cpu_count()) as pool:  # Every track is a program of its own
-            recorded = pool.map(
-                lambda src: convert_music_file(src, out_music_dir, toolchain), non_midi
-            )
-            for src, (out_name, warn) in zip(non_midi, recorded, strict=True):
+        missing = missing_midi_tools(toolchain)
+        total = len(non_midi) + (0 if missing else len(midi_files))
+        pool = ThreadPoolExecutor(os.cpu_count())  # Every track is a program of its own
+        try:
+            recorded = [
+                pool.submit(convert_music_file, src, out_music_dir, toolchain) for src in non_midi
+            ]
+            for src, (out_name, warn) in zip(non_midi, _results(recorded, 0, total, progress)):
                 if warn:
                     manifest.warnings.append(warn)
                 if out_name:
@@ -456,14 +505,14 @@ def convert_all_audio(
 
             # A track that also exists as a recording needs no second version
             midi_files = [p for p in midi_files if p.stem.lower() not in manifest.music]
-            missing = missing_midi_tools(toolchain)
-            if midi_files and not missing:
-                progress(f"Converting {len(midi_files)} MIDI track(s) to .ogg ...")
-            played = pool.map(
-                lambda src: convert_midi_file(src, out_music_dir, out_midi_dir, toolchain),
-                midi_files,
-            )
-            for src, (ogg_name, converted, error) in zip(midi_files, played, strict=True):
+            played = [
+                pool.submit(convert_midi_file, src, out_music_dir, out_midi_dir, toolchain)
+                for src in midi_files
+            ]
+            total = len(non_midi) + (0 if missing else len(midi_files))
+            for src, (ogg_name, converted, error) in zip(
+                midi_files, _results(played, len(non_midi), total, progress)
+            ):
                 # Maps get the name in any case. The file can be added later
                 _add_music(manifest, src, ogg_name)
                 if not converted:
@@ -472,6 +521,12 @@ def convert_all_audio(
                     manifest.warnings.append(
                         f"The MIDI track '{src.name}' could not be converted: {error}"
                     )
+        except BaseException:  # Whoever cancels should not wait for the rest
+            pool.shutdown(wait=False, cancel_futures=True)
+            toolchain.programs.stop()
+            raise
+        finally:
+            pool.shutdown()
         if missing and manifest.unconverted_midi:
             count = f"{len(manifest.unconverted_midi)} MIDI track(s) were"
             manifest.warnings.append(

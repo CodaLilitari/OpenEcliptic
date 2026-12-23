@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from helpers import ConversionTestCase, make_game, make_manifest, make_map
+from openecliptic.assets import sndfile
 from openecliptic.assets.audio import (
     AudioToolchain,
     convert_all_audio,
@@ -19,6 +22,7 @@ from openecliptic.assets.audio import (
 )
 from openecliptic.intersect import build_client_config, verify_gamedata_db
 from openecliptic.ir import AssetManifest, EngineFamily, EngineProfile, EngineVariant
+from openecliptic.progress import Cancelled, Step
 
 NOTHING = AudioToolchain(ffmpeg=None, fluidsynth=None, timidity=None, soundfont=None)
 ALL = AudioToolchain("ffmpeg", "fluidsynth", None, Path("gm.sf2"), "libvorbis")
@@ -40,7 +44,7 @@ class TestMidi(ConversionTestCase):
         (self.root / "Sound").mkdir()
         (self.old / "Town.mid").write_bytes(MIDI)
 
-    def convert_music(self, tools: AudioToolchain, **options: bool) -> AssetManifest:
+    def convert_music(self, tools: AudioToolchain, **options: Any) -> AssetManifest:
         profile = EngineProfile(
             family=EngineFamily.FAMILY_A, variant=EngineVariant.MS303, root_dir=self.root,
             music_dir=self.old, sound_dir=self.root / "Sound",
@@ -80,15 +84,55 @@ class TestMidi(ConversionTestCase):
         self.assertEqual(missing_midi_tools(AudioToolchain("ffmpeg", None, "timidity", None)), [])
 
     def test_a_track_that_never_ends_does_not_stop_the_conversion(self) -> None:
-        def hang(command: list[str], **_: object) -> None:
-            Path(command[command.index("-F") + 1]).write_bytes(b"half a file")
-            raise subprocess.TimeoutExpired(command, 600)
+        started = []
 
-        with mock.patch("subprocess.run", side_effect=hang):
+        def hang(command: list[str], **_: object) -> mock.Mock:
+            Path(command[command.index("-F") + 1]).write_bytes(b"half a file")
+            late = subprocess.TimeoutExpired(command, 600)
+            started.append(mock.Mock(communicate=mock.Mock(side_effect=[late, ("", "")])))
+            return started[-1]
+
+        with mock.patch("subprocess.Popen", side_effect=hang):
             manifest = self.convert_music(ALL)
+        self.assertTrue(started and all(program.kill.called for program in started))
         self.assertEqual(manifest.unconverted_midi, ["town.mid"])
         self.assertIn("could not be converted: it was not finished", manifest.warnings[0])
         self.assertEqual(list((self.new / "music").iterdir()), [])
+
+    def test_cancelling_stops_the_track_that_plays(self) -> None:
+        """At once, and without trying the second way through a .wav file."""
+        started: list[Endless] = []
+
+        class Endless:
+            returncode = -9
+
+            def __init__(self, *_: object, **__: object) -> None:
+                self.killed = threading.Event()
+                started.append(self)
+
+            def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+                self.killed.wait(30)
+                return "", ""
+
+            def kill(self) -> None:
+                self.killed.set()
+
+        def cancel(step: Step, done: int, total: int) -> None:
+            if started:
+                raise Cancelled
+
+        tools = AudioToolchain("ffmpeg", "fluidsynth", None, Path("gm.sf2"), "libvorbis")
+        with mock.patch("subprocess.Popen", Endless), self.assertRaises(Cancelled):
+            self.convert_music(tools, progress=cancel)
+        self.assertEqual([program.killed.is_set() for program in started], [True])
+
+    def test_progress_counts_the_tracks(self) -> None:
+        (self.old / "Cave.mid").write_bytes(MIDI)
+        seen = []
+        with mock.patch("subprocess.Popen", side_effect=OSError("no such program")):
+            self.convert_music(ALL, progress=lambda step, done, total: seen.append((done, total)))
+        self.assertEqual(seen[-1], (2, 2))
+        self.assertEqual(seen, sorted(seen))
 
     def test_a_recording_wins_over_midi_of_the_same_name(self) -> None:
         (self.old / "town.ogg").write_bytes(b"OggS" + b"\0" * 24 + b"\x01vorbis" + b"\0" * 32)
@@ -107,6 +151,25 @@ class TestMidi(ConversionTestCase):
     def test_a_soundfont_that_does_not_exist_is_an_error(self) -> None:
         with self.assertRaisesRegex(ValueError, "no SoundFont"):
             find_soundfont(self.root / "missing.sf2")
+
+    def test_what_homebrew_installs_is_found(self) -> None:
+        """Its programs are links, and the libraries lie beside the link, not beside the file."""
+        program = self.root / "Cellar" / "bin" / "fluidsynth"
+        link = self.root / "bin" / "fluidsynth"
+        library = self.root / "lib" / "libsndfile.dylib"
+        for file in (program, link, library):
+            file.parent.mkdir(parents=True)
+        for file in (program, library):
+            file.write_bytes(b"")
+        try:
+            link.symlink_to(program)
+        except OSError:
+            self.skipTest("Windows does not let everybody make links")
+        with (
+            mock.patch("ctypes.util.find_library", return_value=None),
+            mock.patch.object(sndfile, "SoundLibrary", side_effect=str),
+        ):
+            self.assertEqual(sndfile.find_sound_library(str(link)), str(library))
 
     def test_fluidsynth_writes_a_track_that_intersect_can_play(self) -> None:
         tools = detect_audio_tools()

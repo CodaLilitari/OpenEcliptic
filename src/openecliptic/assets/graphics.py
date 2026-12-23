@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable
+from functools import partial
 from pathlib import Path
-from typing import Iterable
+from typing import Any
 
 from PIL import Image, ImageChops
 
@@ -16,6 +18,7 @@ from openecliptic.ir import (
     SpriteLayout,
     TransparencyMode,
 )
+from openecliptic.progress import Progress, Step, silent
 
 IMAGE_EXTENSIONS: tuple[str, ...] = (".png", ".bmp", ".gif", ".jpg", ".jpeg", ".tga")
 DEFAULT_MAX_TILESET_HEIGHT = 2048
@@ -238,6 +241,47 @@ def list_images_ci(
     return files
 
 
+def numbered_images(folder: Path) -> list[tuple[int, Path]]:
+    """All pictures of a folder with their number: the one in the name, otherwise the next free."""
+    numbered: list[tuple[int, Path]] = []
+    used: set[int] = set()
+    free = 1
+    for path in list_images_ci(folder):
+        number = extract_numeric_id(path)
+        if number is None or number in used:
+            while free in used:
+                free += 1
+            number = free
+        used.add(number)
+        numbered.append((number, path))
+    return numbered
+
+
+def find_tilesets(gfx_dir: Path) -> list[tuple[int, Path]]:
+    """The game's tilesets with their numbers: a folder of them, or Tiles.bmp, Tiles0.bmp ..."""
+    folder = find_child_ci(gfx_dir, "tilesets", "tiles")
+    if folder is not None and folder.is_dir():
+        return numbered_images(folder)
+    found = []
+    for path in list_images_ci(gfx_dir, exts=(".bmp", ".png")):
+        match = re.fullmatch(r"tiles(\d*)", path.stem.lower())
+        if match:
+            found.append((int(match[1] or 0), path))
+    return sorted(found, key=lambda pair: (pair[0], pair[1].name.lower()))
+
+
+def transparency_of(profile: EngineProfile) -> TransparencyMode:
+    """How the old client decided which pixels to leave out."""
+    mode = profile.transparency_mode
+    # Crystalshire DE draws with DirectX 8 and always leaves out #FF00FF
+    if (
+        profile.variant == EngineVariant.CRYSTALSHIRE_DE
+        and mode == TransparencyMode.AUTO_TOP_LEFT
+    ):
+        return TransparencyMode.MAGENTA
+    return mode
+
+
 def resolve_graphics_dir(profile: EngineProfile) -> Path | None:
     """Locate the client graphics root directory for an EngineProfile."""
     if profile.graphics_dir is not None and profile.graphics_dir.exists():
@@ -375,50 +419,7 @@ def convert_tilesets(
     out_dir.mkdir(parents=True, exist_ok=True)
     count = 0
 
-    tilesets_subdir = find_child_ci(gfx_dir, "tilesets", "tiles")
-    if tilesets_subdir is not None and tilesets_subdir.is_dir():
-        files = list_images_ci(tilesets_subdir)
-        if max_assets is not None:
-            files = files[:max_assets]
-        next_fallback_idx = 1
-        used_indices: set[int] = set()
-        for src in files:
-            num = extract_numeric_id(src)
-            if num is None or num in used_indices:
-                while next_fallback_idx in used_indices:
-                    next_fallback_idx += 1
-                sheet_idx = next_fallback_idx
-            else:
-                sheet_idx = num
-            used_indices.add(sheet_idx)
-            emitted = convert_tileset_image(
-                src,
-                sheet_idx,
-                out_dir,
-                manifest,
-                tile_width=profile.tile_width,
-                tile_height=profile.tile_height,
-                max_tileset_height=max_tileset_height,
-                transparency_mode=transparency_mode,
-                explicit_rgb=explicit_rgb,
-                logical_columns=profile.tileset_columns,
-            )
-            count += len(emitted)
-        return count
-
-    # Family A / B mega-sheets in GFX root: Tiles.bmp, Tiles0.bmp..Tiles10.bmp, Tiles1.bmp..
-    candidates: list[tuple[int, Path]] = []
-    for p in list_images_ci(gfx_dir, exts=(".bmp", ".png")):
-        stem_l = p.stem.lower()
-        if stem_l == "tiles":
-            candidates.append((0, p))
-        elif re.fullmatch(r"tiles\d+", stem_l):
-            candidates.append((int(stem_l[5:]), p))
-    candidates.sort(key=lambda pair: (pair[0], pair[1].name.lower()))
-    if max_assets is not None:
-        candidates = candidates[:max_assets]
-
-    for sheet_idx, src in candidates:
+    for sheet_idx, src in find_tilesets(gfx_dir)[:max_assets]:
         emitted = convert_tileset_image(
             src,
             sheet_idx,
@@ -581,22 +582,13 @@ def convert_sprites(
 
     chars_subdir = find_child_ci(gfx_dir, "characters", "sprites", "entities")
     if chars_subdir is not None and chars_subdir.is_dir():
-        files = list_images_ci(chars_subdir)
-        if max_assets is not None:
-            files = files[:max_assets]
-        next_id = 1
-        for src in files:
+        for sid, src in numbered_images(chars_subdir)[:max_assets]:
             rgba = load_and_key_image(
                 src,
                 transparency_mode=transparency_mode,
                 explicit_rgb=explicit_rgb,
             )
             norm = normalize_per_file_sprite(rgba, sprite_layout=profile.sprite_layout)
-            sid = extract_numeric_id(src)
-            if sid is None or sid in manifest.sprites:
-                while next_id in manifest.sprites:
-                    next_id += 1
-                sid = next_id
             fname = f"{sid}.png"
             norm.save(out_dir / fname, format="PNG")
             manifest.sprites[sid] = fname
@@ -723,22 +715,13 @@ def convert_items(
 
     items_subdir = find_child_ci(gfx_dir, "items")
     if items_subdir is not None and items_subdir.is_dir():
-        files = list_images_ci(items_subdir)
-        if max_assets is not None:
-            files = files[:max_assets]
-        next_id = 1
-        for src in files:
+        for iid, src in numbered_images(items_subdir)[:max_assets]:
             rgba = load_and_key_image(
                 src,
                 transparency_mode=transparency_mode,
                 explicit_rgb=explicit_rgb,
             )
             icon = _crop_icon_32x32(rgba)
-            iid = extract_numeric_id(src)
-            if iid is None or iid in manifest.items:
-                while next_id in manifest.items:
-                    next_id += 1
-                iid = next_id
             fname = f"{iid}.png"
             icon.save(out_dir / fname, format="PNG")
             manifest.items[iid] = fname
@@ -778,22 +761,13 @@ def convert_paperdolls(
 
     pd_subdir = find_child_ci(gfx_dir, "paperdolls", "paperdoll")
     if pd_subdir is not None and pd_subdir.is_dir():
-        files = list_images_ci(pd_subdir)
-        if max_assets is not None:
-            files = files[:max_assets]
-        next_id = 1
-        for src in files:
+        for pid, src in numbered_images(pd_subdir)[:max_assets]:
             rgba = load_and_key_image(
                 src,
                 transparency_mode=transparency_mode,
                 explicit_rgb=explicit_rgb,
             )
             norm = normalize_per_file_sprite(rgba, sprite_layout=profile.sprite_layout)
-            pid = extract_numeric_id(src)
-            if pid is None or pid in manifest.paperdolls:
-                while next_id in manifest.paperdolls:
-                    next_id += 1
-                pid = next_id
             fname = f"{pid}.png"
             norm.save(out_dir / fname, format="PNG")
             manifest.paperdolls[pid] = fname
@@ -843,23 +817,14 @@ def convert_spell_icons(
     subdir = find_child_ci(gfx_dir, "spellicons", "spells")
     if subdir is None or not subdir.is_dir():
         return 0
-    files = list_images_ci(subdir)
-    if max_assets is not None:
-        files = files[:max_assets]
     count = 0
-    next_id = 1
-    for src in files:
+    for sid, src in numbered_images(subdir)[:max_assets]:
         rgba = load_and_key_image(
             src,
             transparency_mode=transparency_mode,
             explicit_rgb=explicit_rgb,
         )
         icon = _crop_icon_32x32(rgba)
-        sid = extract_numeric_id(src)
-        if sid is None or sid in manifest.spell_icons:
-            while next_id in manifest.spell_icons:
-                next_id += 1
-            sid = next_id
         fname = f"{sid}.png"
         icon.save(out_dir / fname, format="PNG")
         manifest.spell_icons[sid] = fname
@@ -925,21 +890,12 @@ def convert_animations(
 
     anim_subdir = find_child_ci(gfx_dir, "animations")
     if anim_subdir is not None and anim_subdir.is_dir():
-        files = list_images_ci(anim_subdir)
-        if max_assets is not None:
-            files = files[:max_assets]
-        next_id = 1
-        for src in files:
+        for aid, src in numbered_images(anim_subdir)[:max_assets]:
             rgba = load_and_key_image(
                 src,
                 transparency_mode=transparency_mode,
                 explicit_rgb=explicit_rgb,
             )
-            aid = extract_numeric_id(src)
-            if aid is None or aid in manifest.animations:
-                while next_id in manifest.animations:
-                    next_id += 1
-                aid = next_id
             fname = f"{aid}.png"
             rgba.save(out_dir / fname, format="PNG")
             manifest.animations[aid] = fname
@@ -988,22 +944,13 @@ def _convert_simple_indexed_folder(
     subdir = find_child_ci(gfx_dir, *src_folder_names)
     if subdir is None or not subdir.is_dir():
         return 0
-    files = list_images_ci(subdir)
-    if max_assets is not None:
-        files = files[:max_assets]
     count = 0
-    next_id = 1
-    for src in files:
+    for idx, src in numbered_images(subdir)[:max_assets]:
         rgba = load_and_key_image(
             src,
             transparency_mode=transparency_mode,
             explicit_rgb=explicit_rgb,
         )
-        idx = extract_numeric_id(src)
-        if idx is None or idx in target_map:
-            while next_id in target_map:
-                next_id += 1
-            idx = next_id
         fname = f"{idx}.png"
         rgba.save(out_dir / fname, format="PNG")
         target_map[idx] = fname
@@ -1020,6 +967,7 @@ def convert_all_graphics(
     transparency_mode: TransparencyMode | str | None = None,
     explicit_rgb: tuple[int, int, int] | str | None = None,
     max_assets: int | None = None,
+    progress: Progress = silent,
 ) -> AssetManifest:
     """Run all graphics conversions for `profile` into `out_resources_dir`."""
     gfx_dir = resolve_graphics_dir(profile)
@@ -1044,101 +992,41 @@ def convert_all_graphics(
         return manifest
 
     if transparency_mode is None:
-        mode = profile.transparency_mode
+        mode = transparency_of(profile)
     elif isinstance(transparency_mode, str):
         mode = TransparencyMode(transparency_mode.lower())
     else:
         mode = transparency_mode
 
-    # Crystalshire DE DX8 uses hardcoded #FF00FF on .bmp even if caller left default
-    if (
-        transparency_mode is None
-        and profile.variant == EngineVariant.CRYSTALSHIRE_DE
-        and mode == TransparencyMode.AUTO_TOP_LEFT
-    ):
-        mode = TransparencyMode.MAGENTA
-
-    convert_tilesets(
-        profile,
-        gfx_dir,
-        out_resources_dir,
-        manifest,
-        max_tileset_height=max_tileset_height,
-        transparency_mode=mode,
-        explicit_rgb=explicit_rgb,
-        max_assets=max_assets,
-    )
-    convert_sprites(
-        profile,
-        gfx_dir,
-        out_resources_dir,
-        manifest,
-        transparency_mode=mode,
-        explicit_rgb=explicit_rgb,
-        max_assets=max_assets,
-    )
-    convert_items(
-        profile,
-        gfx_dir,
-        out_resources_dir,
-        manifest,
-        transparency_mode=mode,
-        explicit_rgb=explicit_rgb,
-        max_assets=max_assets,
-    )
-    convert_paperdolls(
-        profile,
-        gfx_dir,
-        out_resources_dir,
-        manifest,
-        transparency_mode=mode,
-        explicit_rgb=explicit_rgb,
-        max_assets=max_assets,
-    )
-    convert_spell_icons(
-        profile,
-        gfx_dir,
-        out_resources_dir,
-        manifest,
-        transparency_mode=mode,
-        explicit_rgb=explicit_rgb,
-        max_assets=max_assets,
-    )
-    convert_animations(
-        profile,
-        gfx_dir,
-        out_resources_dir,
-        manifest,
-        transparency_mode=mode,
-        explicit_rgb=explicit_rgb,
-        max_assets=max_assets,
-    )
-    _convert_simple_indexed_folder(
-        gfx_dir,
-        ("faces",),
-        out_resources_dir / "faces",
-        manifest.faces,
-        transparency_mode=mode,
-        explicit_rgb=explicit_rgb,
-        max_assets=max_assets,
-    )
-    _convert_simple_indexed_folder(
-        gfx_dir,
-        ("fogs", "fog"),
-        out_resources_dir / "fogs",
-        manifest.fogs,
-        transparency_mode=mode,
-        explicit_rgb=explicit_rgb,
-        max_assets=max_assets,
-    )
-    _convert_simple_indexed_folder(
-        gfx_dir,
-        ("resources",),
-        out_resources_dir / "resources",
-        manifest.resources,
-        transparency_mode=mode,
-        explicit_rgb=explicit_rgb,
-        max_assets=max_assets,
-    )
-
+    rules: dict[str, Any] = {
+        "transparency_mode": mode, "explicit_rgb": explicit_rgb, "max_assets": max_assets,
+    }
+    kinds: list[Callable[[], int]] = [
+        partial(
+            convert_tilesets, profile, gfx_dir, out_resources_dir, manifest,
+            max_tileset_height=max_tileset_height, **rules,
+        )
+    ]
+    kinds += [
+        partial(convert, profile, gfx_dir, out_resources_dir, manifest, **rules)
+        for convert in (
+            convert_sprites, convert_items, convert_paperdolls, convert_spell_icons,
+            convert_animations,
+        )
+    ]
+    kinds += [
+        partial(
+            _convert_simple_indexed_folder, gfx_dir, names, out_resources_dir / names[0], found,
+            **rules,
+        )
+        for names, found in (
+            (("faces",), manifest.faces),
+            (("fogs", "fog"), manifest.fogs),
+            (("resources",), manifest.resources),
+        )
+    ]
+    for done, convert_kind in enumerate(kinds):
+        progress(Step.PICTURES, done, len(kinds))
+        convert_kind()
+    progress(Step.PICTURES, len(kinds), len(kinds))
     return manifest

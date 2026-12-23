@@ -63,7 +63,20 @@ class EngineVariant(str, Enum):
             return EngineFamily.FAMILY_A
         return EngineFamily.FAMILY_B if self in _FAMILY_B_VARIANTS else EngineFamily.FAMILY_C
 
+    @property
+    def label(self) -> str:
+        """The name people know it by."""
+        return _LABELS.get(self) or self.value.replace("_", " ").title()
 
+
+_LABELS = {  # Where the value does not turn into the right name by itself
+    EngineVariant.MS303: "Mirage Source 3.0.3",
+    EngineVariant.PLAYERWORLDS_142: "PlayerWorlds 1.4.2",
+    EngineVariant.KONFUZE_DEBUGGED: "Konfuze (debugged)",
+    EngineVariant.CRYSTALSHIRE_DE: "Crystalshire DE",
+    EngineVariant.FINAL_FRONTIER: "The Final Frontier",
+    EngineVariant.XTREMEWORLDS: "XtremeWorlds",
+}
 _FAMILY_A_VARIANTS = frozenset(
     {
         EngineVariant.MS303,
