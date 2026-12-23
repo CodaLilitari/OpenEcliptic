@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,8 @@ version = "0.2.0.dev0"
 description = "Legacy PlayerWorlds and Eclipse VB6 MORPG converter to Intersect Engine v0.8.0-beta"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { file = "LICENSE" }
+license = "Apache-2.0 AND LicenseRef-OpenEcliptic-AI-Attribution-Addendum"
+license-files = ["LICENSE", "LICENSE-ADDENDUM.md", "NOTICE"]
 authors = [
     { name = "Coda Lilitari", email = "328574047+CodaLilitari@users.noreply.github.com" },
 ]
