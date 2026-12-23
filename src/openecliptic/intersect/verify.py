@@ -184,7 +184,10 @@ def verify_gamedata_db(
 
 
 class _Audit:
-    """The checks. Each one notes what is wrong and goes on, so a run shows every fault."""
+    """The checks. Each one notes what is wrong and goes on, so a run shows every fault.
+
+    Intersect's editor leaves out of its JSON whatever is zero or empty, so a missing number is 0.
+    """
 
     def __init__(self, conn: sqlite3.Connection, config: Path, result: VerificationResult) -> None:
         self.conn = conn
@@ -366,7 +369,7 @@ class _Audit:
                         if cell is not None:
                             self._check_attribute(owner, cell)
             for spawn in self._list(owner, "NpcSpawns", row["NpcSpawns"]):
-                x, y = spawn.get("X", -1), spawn.get("Y", -1)
+                x, y = spawn.get("X", 0), spawn.get("Y", 0)
                 if (x, y) != (-1, -1):  # -1, -1 is a random place
                     self._inside_map(f"{owner} NpcSpawn", x, y)
             for event in map(str.lower, self._list(owner, "Events", row["Events"])):
@@ -406,7 +409,7 @@ class _Audit:
         name = _short_name(full_name)
         if name == "MapWarpAttribute":
             self._refer(owner, "warp", cell.get("MapId"), "Maps", required=True)
-            self._inside_map(f"{owner} warp target", cell.get("X"), cell.get("Y"))
+            self._inside_map(f"{owner} warp target", cell.get("X", 0), cell.get("Y", 0))
         elif name == "MapItemAttribute":
             self._refer(owner, "item tile", cell.get("ItemId"), "Items", required=True)
         elif name == "MapResourceAttribute":

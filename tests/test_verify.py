@@ -97,6 +97,18 @@ class TestChecker(ConversionTestCase):
         missing = "11111111-1111-4111-8111-111111111111"
         self.assertIn("references missing Maps", self.with_attribute(7, 7, {"MapId": missing}))
 
+    def test_what_the_editor_leaves_out(self) -> None:
+        """It writes down no zeros: a warp to the upper left corner has neither X nor Y."""
+        game = self.game()
+        attributes = game.attributes("Town")
+        for coordinate in ("X", "Y"):
+            del attributes[7][7][coordinate]
+        blob = pickle_string(json.dumps(attributes))
+        game.db.execute('UPDATE "Maps" SET "Attributes" = ? WHERE "Name" = ?', (blob, "Town"))
+        game.db.commit()
+        result = verify_gamedata_db(game.path)
+        self.assertTrue(result.passed, result.errors)
+
     def test_border_that_leads_only_one_way(self) -> None:
         errors = self.errors_after(
             self.game(), 'UPDATE "Maps" SET "Left" = ? WHERE "Name" = ?',
