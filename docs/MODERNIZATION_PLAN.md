@@ -57,7 +57,7 @@ Audited live upstream `AscensionGameDev/Intersect-Engine` `v0.8.0-beta.583` (`6c
 
 ## Phase 2: Verified legacy → Intersect converter & parity harness (`done — v0.1.0, reworked for 0.2.0`)
 
-**0.2.0** (not released yet) adds what 0.1.0 lacked: the rules that the old servers keep in code. A converted game has the original health, damage, loot, levels, pace, doors, shops and events, and it was tested in the running Intersect server and client. See [CONVERSION_RULES.md](CONVERSION_RULES.md) and the first part of [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md). The rest of this section describes 0.1.0.
+**0.2.0** (23 December 2026) adds what 0.1.0 lacked: the rules that the old servers keep in code. A converted game has the original health, damage, loot, levels, pace, doors, shops and events, and it was tested in the running Intersect server and client. See [CONVERSION_RULES.md](CONVERSION_RULES.md) and the first part of [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md). The rest of this section describes 0.1.0.
 
 Shipped as the installable `openecliptic` `v0.1.0` Python package (`pyproject.toml`, `src/openecliptic/`, `tests/`) with independent zero-trust verification documented in [docs/VERIFICATION_REPORT.md](VERIFICATION_REPORT.md):
 

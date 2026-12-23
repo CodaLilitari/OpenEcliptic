@@ -4,14 +4,13 @@ State on 23 December 2026, for whoever continues: Andrei, Coda, Vespera, Red.
 
 ## Where things are
 
-- Branch **`review/faithful-conversion`** holds the review of 0.1.0 and the rework that came out of it. `main` is still 0.1.0.
-- The version is `0.2.0.dev0`. Nothing was released.
+- **0.2.0** is released: it is on `main`, tagged `v0.2.0`, and has a release page on GitHub. The branch `review/faithful-conversion` is merged and no longer needed.
+- With the first change after the release, set the version to `0.3.0.dev0` in `src/openecliptic/__init__.py`, the only place that holds it. Every report names the version that made it, and a changed converter should not call itself 0.2.0.
 - [CHANGELOG.md](CHANGELOG.md) says what changed, [docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md) what was wrong and how it was checked, [docs/CONVERSION_RULES.md](docs/CONVERSION_RULES.md) how each rule is converted.
 
 ## For Andrei to decide
 
-1. Merge the branch into `main`, and release it as 0.2.0?
-2. Events that make players staff are left out on purpose. The Eclipse Origins tutorial has five. Should there be a flag to keep them?
+Events that make players staff are left out on purpose. The Eclipse Origins tutorial has five. Should there be a flag to keep them?
 
 ## Try it
 

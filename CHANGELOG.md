@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (not released yet)
+## 0.2.0 (23 December 2026)
 
 A converted game now plays like the original, not only looks like it. [docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md) lists what was wrong in 0.1.0 and how it was checked, [docs/CONVERSION_RULES.md](docs/CONVERSION_RULES.md) explains every rule.
 

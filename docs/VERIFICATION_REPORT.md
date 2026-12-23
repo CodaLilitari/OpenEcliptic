@@ -31,7 +31,7 @@ The first scene of Eclipse Origins 3.0, converted with both versions:
 
 <img src="images/eclipse-origins-opening.png" width="480" alt="Two screenshots of a prison cell. With 0.1.0 the player is stuck in the corner of the wall, the cell has no door and nobody else is there. With 0.2.0 the player is in the cell, the door is locked and a wizard in a blue robe has appeared.">
 
-| Area | 0.1.0 | Now |
+| Area | 0.1.0 | 0.2.0 |
 | --- | --- | --- |
 | Loot | "1 in 2" from Eclipse Origins became 2 percent, a half from Crystalshire 0.5 percent, and "always" (0) became never | The original odds |
 | Monsters | Health and experience made up for Mirage games | The server's own formulas |

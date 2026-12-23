@@ -8,7 +8,7 @@ Built in the evidence-driven tradition of [OpenOutwars](https://github.com/CodaL
 
 *Eclipse Origins 3.0, converted by OpenEcliptic and running in Intersect. The artwork belongs to its owners, see [docs/images](docs/images/README.md).*
 
-## Project status (`0.2.0`, not released yet)
+## Project status (`0.2.0`)
 
 - **Converter:** reads games of three engine families and writes a complete Intersect project: database, settings, pictures and sounds. All 27 archives of the test corpus convert, and all 27 results start in the real Intersect server without an error.
 - **Game rules:** health, damage, loot odds, experience, walking pace, doors, shops and events follow the original server code of each engine, not guesses. [docs/CONVERSION_RULES.md](docs/CONVERSION_RULES.md) names the source of every rule.
@@ -28,7 +28,10 @@ If you converted a game with 0.1.0, convert it again: [CHANGELOG.md](CHANGELOG.m
 ### Install
 
 ```bash
-# Editable install (registers the `openecliptic` console script)
+# Straight from GitHub
+pip install https://github.com/CodaLilitari/OpenEcliptic/archive/refs/heads/main.zip
+
+# Or editable, from a clone. Both register the `openecliptic` console script
 pip install -e .
 
 # Or run directly from the source tree without installing
