@@ -31,7 +31,7 @@ def one_page(*commands: LegacyEventCommand, **fields: object) -> LegacyEventPage
 
 
 class EventTestCase(ConversionTestCase):
-    def play(self, *pages: LegacyEventPage) -> tuple[Converted, Event]:
+    def play(self, *pages: LegacyEventPage, **options: bool) -> tuple[Converted, Event]:
         town = make_map(1, "Town")
         town.events = [LegacyEvent(1, "Wizard", 5, 5, pages=list(pages))]
         game = self.convert(
@@ -39,6 +39,7 @@ class EventTestCase(ConversionTestCase):
                 EngineVariant.ECLIPSE_ORIGINS_30, [town, make_map(2, "Forest")], items={1: GOLD}
             ),
             make_manifest(faces={3: "3.png"}),
+            **options,
         )
         return game, game.event_at("Town", 5, 5)
 
@@ -86,7 +87,7 @@ class TestCommands(EventTestCase):
         )
         self.assertEqual(event.kinds(), ["SetVariable", "AddChatboxText"])
 
-    def test_admin_rights_are_never_handed_out(self) -> None:
+    def test_admin_rights_are_not_handed_out(self) -> None:
         game, event = self.play(
             one_page(do(K.SET_ACCESS, 4), do(K.ADD_TEXT, text=("You are staff now",)))
         )
@@ -94,6 +95,15 @@ class TestCommands(EventTestCase):
         self.assertEqual(game.losses()["Event that makes players staff"], 1)
         _, taking_away = self.play(one_page(do(K.SET_ACCESS, 0)))
         self.assertEqual(taking_away.commands()[0]["Access"], 0)
+
+    def test_admin_rights_on_request(self) -> None:
+        """Monitor becomes moderator. Mapper, developer and creator edit the game: admin."""
+        ranks = one_page(*(do(K.SET_ACCESS, level) for level in range(5)))
+        game, event = self.play(ranks, keep_staff_events=True)
+        self.assertEqual([c["Access"] for c in event.commands()], [0, 1, 2, 2, 2])
+        self.assertNotIn("Event that makes players staff", game.losses())
+        (warning,) = [w for w in game.report.warnings if "staff" in w]
+        self.assertEqual(warning.count("Town, event 1 (Wizard)"), 1)
 
     def test_flash_in_which_someone_appears(self) -> None:
         """Intersect plays nothing on an event that is not there yet. Its tile works always."""

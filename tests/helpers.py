@@ -176,6 +176,7 @@ class ConversionTestCase(unittest.TestCase):
         manifest: AssetManifest | None = None,
         *,
         prepare: Callable[[Path], None] | None = None,
+        **options: Any,
     ) -> Converted:
         """Convert ``game`` and check the database. ``prepare`` may add files to the output."""
         folder = tempfile.TemporaryDirectory(prefix="openecliptic_test_")
@@ -184,7 +185,8 @@ class ConversionTestCase(unittest.TestCase):
         if prepare is not None:
             prepare(root / "Client" / "resources")
         report = write_intersect_project(
-            game, manifest or make_manifest(), root, mirror_editor_resources=False, verify=False
+            game, manifest or make_manifest(), root, mirror_editor_resources=False, verify=False,
+            **options,
         )
         result = verify_gamedata_db(root / "Server" / "resources" / "gamedata.db")
         self.assertEqual(result.errors, [])

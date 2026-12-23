@@ -55,6 +55,7 @@ openecliptic convert /path/to/legacy-game -o /path/to/intersect-output
 #               --family eclipse_origins_3.0  name the engine, if it was not recognised
 #               --color-key <auto_top_left|black|magenta|alpha|#RRGGBB>
 #               --soundfont FILE.sf2 --keep-midi   see "Music" below
+#               --keep-staff-events          keep story events that make players admins
 #               --skip-audio --max-tileset-height 2048 --no-editor-mirror --report-json report.json
 
 # 4. Independently verify an Intersect gamedata.db (schema, GUIDs, LZ4Pickler, refs, and on-disk assets)

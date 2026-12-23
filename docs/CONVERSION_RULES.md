@@ -135,7 +135,7 @@ Three things differ on purpose:
 
 - **A command that ends its own page is moved behind the commands that still ran.** Intersect stops an event the moment its page no longer applies. Origins checks only between ticks, so "set switch, then warp" still warped.
 - **An animation on an event that may not be there yet plays on its tile.** Intersect plays nothing on an event without an active page. In the tutorial, the flash comes first and the wizard appears in it.
-- **Commands that give players staff rights are left out** and reported. The tutorial that ships with Eclipse Origins has five of them. On a public server they would hand admin rights to strangers.
+- **Commands that give players staff rights are left out** and reported, because on a public server they would hand admin rights to strangers. The tutorial that ships with Eclipse Origins has five of them. `--keep-staff-events` keeps them: rank 1 (monitor) becomes Intersect's moderator, ranks 2 to 4 (mapper, developer, creator) become admin. Those three may edit the game, which in Intersect only admins can.
 
 ## 8. Sound and music
 

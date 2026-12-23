@@ -238,6 +238,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         mirror_editor_resources=not args.no_editor_mirror,
         verify=not args.no_verify,
         overwrite=args.force,
+        keep_staff_events=args.keep_staff_events,
     )
 
     if args.report_json:
@@ -334,6 +335,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_conv.add_argument("-o", "--output", required=True, help="Destination Intersect project directory.")
     p_conv.add_argument("--family", default=None, help=_FAMILY_HELP)
     p_conv.add_argument("--force", action="store_true", help="Replace the gamedata.db of an earlier conversion.")
+    p_conv.add_argument("--keep-staff-events", action="store_true", help="Keep story events that make players moderators or admins. They are left out otherwise.")
     p_conv.add_argument("--color-key", default=None, help="Transparency mode (auto_top_left|black|magenta|alpha) or #RRGGBB hex color.")
     p_conv.add_argument("--skip-audio", action="store_true", help="Skip audio transcoding (graphics + DB only).")
     p_conv.add_argument("--soundfont", type=Path, default=None, help="General MIDI SoundFont (.sf2) that turns MIDI music into .ogg, with FluidSynth.")

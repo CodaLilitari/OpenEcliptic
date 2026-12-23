@@ -52,11 +52,13 @@ def write_intersect_project(
     mirror_editor_resources: bool = True,
     verify: bool = True,
     overwrite: bool = False,
+    keep_staff_events: bool = False,
 ) -> ConversionReport:
     """Write ``Server/``, ``Client/`` and ``Editor/`` for a parsed game.
 
     An existing ``gamedata.db`` is only replaced with ``overwrite=True``: it may hold work done
-    in the Intersect editor since the last conversion.
+    in the Intersect editor since the last conversion. Events that make players staff are left out
+    unless ``keep_staff_events=True``.
     """
     out_root = Path(output_dir)
     server_res = out_root / "Server" / "resources"
@@ -90,6 +92,7 @@ def write_intersect_project(
         session.tool_types = project.tool_names or records.DEFAULT_TOOL_TYPES
         session.layout = MapLayout(project.maps, size, guids.get)
         session.events.locate = session.layout.locate
+        session.events.keep_staff_events = keep_staff_events
         _note_layout(session.layout, warnings)
 
         records.write_animations(session)
@@ -109,6 +112,7 @@ def write_intersect_project(
             compress=compress_maps,
         )
         map_writer.write_all()
+        _note_staff_events(session.events.staff_events, warnings)
         write_boot_points(session)
         animated.save()
         records.write_classes(session, project.classes)
@@ -241,6 +245,16 @@ def _note_layout(layout: MapLayout, warnings: list[str]) -> None:
             f"{len(split)} map(s) were cut into pieces that join without a seam, because all "
             f"Intersect maps share one size ({layout.width}x{layout.height} here): {names}"
             + (" ..." if len(split) > 5 else "")
+        )
+
+
+def _note_staff_events(places: list[str], warnings: list[str]) -> None:
+    if places:
+        warnings.append(
+            "Players become staff here, as in the original: "
+            + "; ".join(dict.fromkeys(places))
+            + ". Staff can ban players, and admins can also edit the game. Look at these events "
+            "before you let strangers play."
         )
 
 

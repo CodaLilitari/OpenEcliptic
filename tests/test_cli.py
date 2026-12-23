@@ -55,6 +55,14 @@ class TestConvert(unittest.TestCase):
         self.assertEqual(database.read_bytes(), before)
         self.assertEqual(self.convert("--force")[0], 0)
 
+    def test_staff_events_only_on_request(self) -> None:
+        for arguments, expected in (([], False), (["--keep-staff-events"], True)):
+            with mock.patch("openecliptic.cli.write_intersect_project") as writer:
+                writer.side_effect = RuntimeError("far enough")
+                with self.assertRaisesRegex(RuntimeError, "far enough"):
+                    self.convert(*arguments)
+            self.assertIs(writer.call_args.kwargs["keep_staff_events"], expected)
+
     def test_failed_conversion_keeps_the_old_database(self) -> None:
         self.convert()
         folder = self.root / "out" / "Server" / "resources"

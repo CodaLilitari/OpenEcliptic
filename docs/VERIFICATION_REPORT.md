@@ -16,12 +16,12 @@ This file has two parts. The first is the review for 0.2.0, which asked whether 
 | Damage formulas run through Intersect's own formula library, next to a simulation of the VB6 rule | 34 cases, no difference |
 | All 27 archives converted, then started in the unmodified Intersect server `v0.8.0-beta.583` (`scripts/boot_test.py`) | 27 of 27 convert, pass `verify-db` and start without an error. The MIDI music of three of them (230 tracks) was recorded too |
 | A test game with every kind of special tile, played in the real client | Doors and keys, floor switches, class gates, signs, traps, healing, shops (buying and selling), change of looks and class, slides, split maps and their seams, one-way borders, boot points, checkpoints, combat to the exact damage, experience, loss of experience, regeneration, requirements: all as intended |
-| The tutorial of Eclipse Origins 3.0, played in the real client | Opening scene, jailbreak, town, forest, monsters and cutting a tree work |
+| The tutorial of Eclipse Origins 3.0, played in the real client | Opening scene, jailbreak, town, forest, monsters and cutting a tree work. With `--keep-staff-events`, the baker makes a normal player an admin, without it he does not |
 | The sound of the real client, recorded and compared with the files of the game | Music of the menu, the jail and the forest, the wizard's arrival, hits, a monster's attacks and equipment: each at its moment and complete, 95 to 100 percent alike |
 | Every field the parsers read, traced through the conversion of the whole corpus | Each one is used, reported or known to do nothing in the original |
 | Damaged copies of all 27 games: files emptied, cut off, too long, full of noise (`scripts/damage_test.py`) | 376 conversions, no crash and no broken database |
 | Faults planted in the converter one at a time | 50 of 50 are caught by the tests |
-| Test suite | 188 tests pass on Python 3.10 and 3.13. Without the archives, 159 run and 29 are skipped |
+| Test suite | 190 tests pass on Python 3.10 and 3.13. Without the archives, 161 run and 29 are skipped |
 
 `verify-db` was rewritten along the way. It now finds what would crash the server later (event branches that lead nowhere), positions outside a map, borders that do not fit together, and numbers that the Intersect editor refuses to open. The databases of 0.1.0 fail it for `ms303`, `eclipse_the_final_frontier`, `eclipseorigins_2.0`, `eclipseorigins_3.0` and `eight_destinies`.
 

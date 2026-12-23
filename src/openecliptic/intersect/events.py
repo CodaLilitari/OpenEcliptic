@@ -526,6 +526,8 @@ class EventContext:
     animations: dict[int, uuid.UUID]
     # (legacy map, x, y) -> (Intersect map, x, y), set once the map layout is known
     locate: Callable[[int, int, int], tuple[uuid.UUID, int, int]] | None = None
+    keep_staff_events: bool = False  # Whether events may make players staff
+    staff_events: list[str] = field(default_factory=list)  # Where they do
     # Filled while converting, and written at the end: number -> name
     used_switches: dict[int, str] = field(default_factory=dict)
     used_variables: dict[int, str] = field(default_factory=dict)
@@ -877,14 +879,7 @@ class OriginsEventTranslator:
         if k == K.STOP_SOUND:
             return command("StopSoundsCommand")
         if k == K.SET_ACCESS:
-            if d[0] <= 0:
-                return command("SetAccessCommand", Access=ACCESS_NONE)
-            return self._lose(
-                "Event that makes players staff",
-                "Left out on purpose: on a live server it would give strangers admin rights. "
-                "Add a Set Access command yourself if you want it.",
-                f"access level {d[0]}",
-            )
+            return self._set_access(d[0])
         if k == K.OPEN_BANK:
             return open_bank()
         if k == K.OPEN_SHOP:
@@ -1062,13 +1057,28 @@ class OriginsEventTranslator:
 
         return re.sub(r"/v(\d+)", variable, text)
 
-    def _lose(self, kind: str, reason: str, detail: str) -> Json | None:
-        """Report something that is left out. Returns None, the command that takes its place."""
+    def _set_access(self, level: int) -> Json | None:
+        if level <= 0:
+            return command("SetAccessCommand", Access=ACCESS_NONE)
+        if not self.ctx.keep_staff_events:
+            return self._lose(
+                "Event that makes players staff",
+                "Left out on purpose: on a live server it would give strangers admin rights. "
+                "Convert with --keep-staff-events to keep it.",
+                f"access level {level}",
+            )
+        self.ctx.staff_events.append(self._where())
+        # Level 1 (monitor) looks after players. Everyone above may edit the game as well, which in
+        # Intersect only admins can
+        return command("SetAccessCommand", Access=ACCESS_MODERATOR if level == 1 else ACCESS_ADMIN)
+
+    def _where(self) -> str:
         assert self._event is not None
         where = f"{self.map.name or f'Map {self.map.index}'}, event {self._event.index}"
-        if self._event.name:
-            where += f" ({self._event.name})"
-        if detail:
-            where += f": {detail}"
-        self.ctx.losses.add(kind, reason, where)
+        return f"{where} ({self._event.name})" if self._event.name else where
+
+    def _lose(self, kind: str, reason: str, detail: str) -> Json | None:
+        """Report something that is left out. Returns None, the command that takes its place."""
+        where = self._where()
+        self.ctx.losses.add(kind, reason, f"{where}: {detail}" if detail else where)
         return None

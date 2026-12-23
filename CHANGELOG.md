@@ -20,6 +20,7 @@ A converted game now plays like the original, not only looks like it. [docs/VERI
 - `--soundfont` chooses the instruments for MIDI music, `--keep-midi` leaves the music for later.
 - "Left for you to rebuild" in every report: what was found but not carried over, and where. Also a list of pictures and sounds that the game refers to but does not contain.
 - `scripts/boot_test.py` starts converted games in a real Intersect server. `scripts/damage_test.py` converts damaged copies of the old games and looks for crashes.
+- `--keep-staff-events` keeps story events that make players moderators or admins, like those in the tutorial of Eclipse Origins. Without it they are left out and reported.
 - `--force`, `--version`, and `--family` with the name of any engine.
 - Tests run on GitHub, on Linux and Windows.
 

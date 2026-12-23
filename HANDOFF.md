@@ -4,14 +4,10 @@ State on 23 December 2026, for whoever continues: Andrei, Coda, Vespera, Red.
 
 ## Where things are
 
-- **0.2.0** is on `main`. The branch `review/faithful-conversion` is merged and no longer needed.
-- The release page and its tag `v0.2.0` have to be made by a person, under Releases on GitHub. Claude's workspace may push commits, but neither tags nor releases.
+- **0.2.0** is on `main` and released as `v0.2.0`. The branch `review/faithful-conversion` is merged and no longer needed.
+- Releases and their tags are made on GitHub's website, signed in as CodaLilitari. Claude's cloud workspace may push commits, but neither tags nor releases.
 - With the first change after the release, set the version to `0.3.0.dev0` in `src/openecliptic/__init__.py`, the only place that holds it. Every report names the version that made it, and a changed converter should not call itself 0.2.0.
 - [CHANGELOG.md](CHANGELOG.md) says what changed, [docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md) what was wrong and how it was checked, [docs/CONVERSION_RULES.md](docs/CONVERSION_RULES.md) how each rule is converted.
-
-## For Andrei to decide
-
-Events that make players staff are left out on purpose. The Eclipse Origins tutorial has five. Should there be a flag to keep them?
 
 ## Try it
 
@@ -33,7 +29,7 @@ Whatever gets lost goes into `project.losses`, and from there into the report. A
 
 ## What is open
 
-In the order I would take it:
+Next comes **a window for people who don't use a command line**, as 0.3.0: Andrei wants it. After that, in the order I would take it:
 
 1. **The Intersect editor.** It needs Windows and was never run on a converted game. Its limits were read from its source.
 2. **Projectiles, quests, conversations.** Intersect has a counterpart for each. The bows of Elysium and Eclipse are the smallest step: an arrow is a picture and a range (`Arrows.ini`, `Arrows.bmp`).
