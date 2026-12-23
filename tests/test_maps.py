@@ -388,6 +388,7 @@ class TestOutput(ConversionTestCase):
         from openecliptic.intersect import OutputExistsError, write_intersect_project
 
         game = self.convert(make_game())
+        game.db.close()  # Windows replaces no file that is in use
         with self.assertRaises(OutputExistsError):
             write_intersect_project(make_game(), make_manifest(), game.root)
         write_intersect_project(
