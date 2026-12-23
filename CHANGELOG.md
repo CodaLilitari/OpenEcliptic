@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0 (not released yet)
+
+Converting a game no longer takes a command line.
+
+### Added
+- **A window.** Open the folder of an old game, look through its maps as the old client drew them, convert it, and read what is left to rebuild. `openecliptic gui` starts it.
+- **A program for Windows** that needs no installation. FluidSynth and a set of instruments are inside, so the music works right away.
+- **"Play it"** (Windows): downloads Intersect from its own release page, checks it, puts the converted game into it and starts the server and the client. The server is started in a way that leaves your router alone.
+- `scripts/editor_test.py` lets the real Intersect editor open and save everything in a converted game, and compares the game before and after. It runs on Windows, or on GitHub.
+- `packaging/build_windows.py` builds the Windows program. GitHub does it for every push, and adds the program to every release.
+
+### Changed
+- `ffmpeg` is only needed for `.wma` files. Without it, `.mp3` files and compressed sounds are converted with libsndfile, which comes with FluidSynth.
+- On a Mac, SoundFonts are also looked for in `~/Library/Audio/Sounds/Banks`. The [README](README.md#music) says how to get the music there.
+- Maps, items and everything else are converted exactly as in 0.2.0. There is no need to convert a game again.
+
+### Fixed
+- `verify-db` broke off with an error at games that had been saved in the Intersect editor.
+- On Windows, helper programs were also looked for in the current folder. That could have been the folder of the old game, and any `ffmpeg.exe` in it would have been started.
+- Recognising the engine no longer means searching a whole disk if somebody picks `C:\`.
+
 ## 0.2.0 (23 December 2026)
 
 A converted game now plays like the original, not only looks like it. [docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md) lists what was wrong in 0.1.0 and how it was checked, [docs/CONVERSION_RULES.md](docs/CONVERSION_RULES.md) explains every rule.

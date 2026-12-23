@@ -80,10 +80,10 @@ Shipped as the installable `openecliptic` `v0.1.0` Python package (`pyproject.to
 
 Adopt `OpenOutwars`'s dual front-door tooling architecture so both human world-builders and AI agents operate safely over one shared, validated core:
 
-- **Live .NET 8 Intersect Engine boot smoke tests (`server and client done`):** `scripts/boot_test.py` starts converted games in the real server. Test games were played in the real client. The editor still has to be tried, which needs Windows.
+- **Live .NET 8 Intersect Engine boot smoke tests (`done`):** `scripts/boot_test.py` starts converted games in the real server, `scripts/editor_test.py` lets the real editor open and save everything in them. Test games were played in the real client.
 - **One shared operation core:** Typed migration, repair, and inspection operations with JSON Schema (Draft 2020-12) definitions, atomic `inspect` / `plan` / `apply` transactions, strict source-path overwrite refusal, reference-integrity checks, structured before/after diffs, and SHA-256 read/write receipts.
 - **Dual front doors:**
-  - **Human review UI:** Interactive visual migration auditor showing side-by-side legacy vs. converted maps, tilesets, sprite sheets, and entity tables with explicit accept/override controls for ambiguous mappings.
+  - **Human review UI (`begun`):** Since 0.3.0 a window shows the old maps, converts the game and lists what is left to rebuild. Still open: interactive visual migration auditor showing side-by-side legacy vs. converted maps, tilesets, sprite sheets, and entity tables with explicit accept/override controls for ambiguous mappings.
   - **Scriptable CLI & MCP stdio server:** Exposing the exact same operation registry for batch migration, automated quality audits, and agent-assisted game rescue workflows.
 - **Script & behavior migration aids:** Eclipse Origins events are translated since 0.2.0, and the report names every routine of a game's server script. Still open: static analyzer for VB6 SadScript (`Main.txt` / `.ess`) and Archangel (`.as`) scripts that catalogs triggers, maps standard patterns to Intersect Events where possible, and generates structured stubs/checklists for custom logic.
 - **Modern asset enhancement hooks & CI:** Optional content-hashed HD texture/sound pack overlay support (safe fallback to converted originals), multi-platform CI workflows, and automated zero-third-party-asset repository checks.
@@ -104,7 +104,7 @@ Not every historic PlayerWorlds or Eclipse world ships with VB6 source code, and
 
 ## Immediate next steps
 
-1. Open converted games in the Intersect editor on Windows, one per engine family, and save a few records of each kind.
+1. Try the Windows program on ordinary computers, not only on GitHub's.
 2. Projectiles: the bows of Elysium and Eclipse first, whose arrows are only a picture and a range (`Arrows.ini`), then those of Eclipse Origins 4 and Crystalshire. After that quests (Eclipse Origins 4, Eclipse Worlds) and Crystalshire's conversations. Intersect has a counterpart for each.
 3. Translate the common parts of SadScript and Archangel scripts into events: mining and woodcutting, saved places, chat commands.
 4. Weather and panoramas for Eclipse Origins 3 and 4.

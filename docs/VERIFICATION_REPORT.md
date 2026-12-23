@@ -1,6 +1,28 @@
 # OpenEcliptic verification report
 
-This file has two parts. The first is the review for 0.2.0, which asked whether a converted game *plays* like the original. The second is the report of 0.1.0, unchanged, which covers the file formats.
+This file has three parts. The first covers 0.3.0, the window and the Windows program. The second is the review for 0.2.0, which asked whether a converted game *plays* like the original. The third is the report of 0.1.0, unchanged, which covers the file formats.
+
+---
+
+# Check of 0.3.0 (23 December 2026)
+
+0.3.0 is about using the converter, not about converting better. So the first question was whether it still converts the same. After that, the finished program was used on a real Windows, in one of GitHub's machines, with mouse and keyboard and pictures of the screen.
+
+| Check | Result |
+| --- | --- |
+| All 27 archives converted with 0.2.0 and with 0.3.0, every file compared | The same, byte for byte: databases, settings, pictures and sounds. The exceptions are the reports, which name the version, and music that was an MP3 file. It gets another random number in its header each time and sounds the same |
+| The maps in the window | Joined tiles ("autotiles") agree with a second, separate transcription of the rules in the VB6 client, on random maps. Of the 13 games that have maps, up to three each were looked at |
+| The Windows program | Opens a game, turns its pages, converts it with its music, cancels at once, shows what is left to rebuild. Also with the keyboard alone, on a small screen, enlarged to 150 percent, and from folders with names like `Jörg Müller` and `Мир Мышей ☀` |
+| "Play it" | Downloads Intersect and checks it, puts the game into it, starts the server and the client, and the client finds the server. The log of the server shows that it left the router alone. The running server of another game is noticed |
+| Folders without a game: photos, source code only, several games at once, a whole disk | Each gets an answer that says what to do |
+| Damaged copies of all 27 games once more (`scripts/damage_test.py`) | 376 conversions, no crash and no broken database |
+| The window on macOS | Opens Eclipse Origins 3.0 and converts it with its music, on an Intel Mac and on one with Apple's own chip. The music was set up as the README says. All tests pass there, too |
+| The real Intersect editor (`scripts/editor_test.py`) | All 15 games with anything to edit: 1,136 items, monsters, spells and other records, the 62 maps with the most events (up to ten per game) and the 314 events on them, each opened and saved. No error message, everything means the same as before, `verify-db` accepts the result, and the server starts with it |
+| Test suite | 252 tests pass on Python 3.10 and 3.12 with all archives. Without them, as on GitHub's Linux and Windows machines with 3.10 and 3.13, 222 run and 30 are skipped |
+
+The editor had never been tried on a converted game before, because it only runs on Windows. It accepts everything the converter writes. The one mistake was on our side: the editor leaves out every zero when it saves, and `verify-db` broke off at the first missing one. What the editor changes by itself is the same in every game and does no harm. It counts the versions of a map, writes down the type of each command, and fills in two of its own defaults: the reset radius of monsters, and the largest stack of things that do not stack.
+
+What nobody has tried yet: the Windows program on an ordinary computer at home, with a virus scanner, a slow disk or a firewall that asks questions.
 
 ---
 
