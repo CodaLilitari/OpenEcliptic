@@ -75,12 +75,12 @@ sudo apt install fluidsynth fluid-soundfont-gm
 
 The converter looks for a SoundFont in `/usr/share/sounds/sf2`, `/usr/share/soundfonts` and, on Windows, `C:\soundfonts`. `--soundfont FILE.sf2` names another one, and a different SoundFont gives the whole game a different sound. `ffmpeg` is only needed for `.mp3`, `.wma` and compressed `.wav` files.
 
-Without these programs, or with `--keep-midi`, the tracks stay as they are, in `Client/resources/music_midi_unconverted`. The maps already name the `.ogg` files, so the music can be **added later**: convert the game once more into another folder, then copy `music` from its `Client/resources` into `Client/resources` and `Editor/resources` of your project. Do that before you save maps in the Intersect editor, because the editor removes the names of tracks it cannot find.
+Without these programs, or with `--keep-midi`, the tracks stay as they are, in `Client/resources/music_midi_unconverted`. The maps already name the `.ogg` files, so the music can be **added later**: convert the game once more into another folder, then copy `music` from its `Client/resources` into the `resources` of your client and your editor. Do that before you save maps in the Intersect editor, because the editor removes the names of tracks it cannot find.
 
 ### Run the converted game
 
-1. Download Intersect [`v0.8.0-beta.583`](https://github.com/AscensionGameDev/Intersect-Engine/releases/tag/v0.8.0-beta.583) and its [default assets](https://github.com/AscensionGameDev/Intersect-Assets) (branch `main_full`). The client needs their fonts and interface pictures, which the old games do not have.
-2. Copy the converted `Server`, `Client` and `Editor` folders over Intersect's own. Files with the same name are replaced.
+1. Download Intersect [`v0.8.0-beta.583`](https://github.com/AscensionGameDev/Intersect-Engine/releases/tag/v0.8.0-beta.583): the file for your system with `full` in its name, for example `intersect-win-x64-full-....zip`. It also contains the fonts and interface pictures, which the old games do not have. Unpack it.
+2. Copy the converted files over Intersect's own: `Server/resources` into its `Server` folder, and `Client/resources` into its `Client and Editor` folder. Files with the same name are replaced. The converted `Editor` folder is only for an editor that you keep in a folder of its own.
 3. Read `CONVERSION_REPORT.md`. "Left for you to rebuild" is your to-do list.
 4. Start the server, then the client. The first account that registers becomes the administrator.
 5. Open the game in the editor (Windows only) and rebuild what is missing. Scripted items and spells of the old game wait as empty events in the folder "To rebuild", scripted tiles as empty events in their place on the map.
