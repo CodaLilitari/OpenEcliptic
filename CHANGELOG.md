@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (not released yet)
+## 0.3.0 (23 December 2026)
 
 Converting a game no longer takes a command line.
 
