@@ -47,7 +47,7 @@ Everything that takes longer than a blink runs in a thread (`gui/background.py`)
 
 In the order I would take it:
 
-1. **The Windows program on somebody's own computer.** It ran only on GitHub's machines so far. It is not signed, so Windows warns before the first start, and some virus scanners may not like it.
+1. **A signature for the Windows program.** It works without one, but Windows warns before the first start, and some virus scanners may not like it. A signature does not end that at once: Windows trusts a publisher only after enough people have used signed releases. The cheapest way for a person in the USA is Azure Artifact Signing, about 10 dollars a month and a check of one's ID ([Microsoft's overview](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), December 2026). [SignPath Foundation](https://signpath.org/terms) signs open source for free, but only if every part has an OSI-approved license. Our addendum and the instruments probably rule that out.
 2. **Projectiles, quests, conversations.** Intersect has a counterpart for each. The bows of Elysium and Eclipse are the smallest step: an arrow is a picture and a range (`Arrows.ini`, `Arrows.bmp`).
 3. **Server scripts.** The report lists their routines. Eight Destinies keeps mining, woodcutting and its respawn "portals" there.
 4. **Weather and panoramas** of Eclipse Origins 3 and 4.
@@ -59,6 +59,7 @@ Missing files nobody can convert: Eight Destinies has no pictures for its tilese
 
 - **Python's garbage collector takes parts of the window apart in whatever thread it happens to run,** and Tk then ends the whole program. `background.py` keeps it off while it works.
 - **Intersect's server ignores `--no-upnp` if `--no-port-check` is there as well.** It then opens a port in the router after all.
+- **Tools that control the screen can freeze the warning of Windows** about the unsigned program: if they hide its window, "Run anyway" stops reacting. A person has to press it, with the tool switched off.
 - **A label that is shortened to its own width can go on forever:** the shorter text makes it narrower, and so on. The paths in the window therefore ask for no width of their own.
 - **Now and then, Intersect's server cannot read the first message of a client or an editor** ("Error decrypting cipherdata" in its window). That has nothing to do with the game. Logging in again helps.
 - **Intersect's editor leaves out every zero** when it saves. Whatever reads its files has to take a missing number for 0.

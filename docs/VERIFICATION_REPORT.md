@@ -14,6 +14,7 @@ This file has three parts. The first covers 0.3.0, the window and the Windows pr
 | The maps in the window | Joined tiles ("autotiles") agree with a second, separate transcription of the rules in the VB6 client, on random maps. Of the 13 games that have maps, up to three each were looked at |
 | The Windows program | Opens a game, turns its pages, converts it with its music, cancels at once, shows what is left to rebuild. Also with the keyboard alone, on a small screen, enlarged to 150 percent, and from folders with names like `Jörg Müller` and `Мир Мышей ☀` |
 | "Play it" | Downloads Intersect and checks it, puts the game into it, starts the server and the client, and the client finds the server. The log of the server shows that it left the router alone. The running server of another game is noticed |
+| The released program on an ordinary PC (Windows 11, a 4K screen enlarged to 300 percent) | Downloaded from the release page, unpacked in Explorer and started past the warning of Windows, as the README says. Eclipse Origins 3.0 was converted with its music in under 20 seconds, and its database has the same content as one made on Linux. "Play it" fetched Intersect and started the server. The client opened eight seconds later and found it |
 | Folders without a game: photos, source code only, several games at once, a whole disk | Each gets an answer that says what to do |
 | Damaged copies of all 27 games once more (`scripts/damage_test.py`) | 376 conversions, no crash and no broken database |
 | The window on macOS | Opens Eclipse Origins 3.0 and converts it with its music, on an Intel Mac and on one with Apple's own chip. The music was set up as the README says. All tests pass there, too |
@@ -22,7 +23,7 @@ This file has three parts. The first covers 0.3.0, the window and the Windows pr
 
 The editor had never been tried on a converted game before, because it only runs on Windows. It accepts everything the converter writes. The one mistake was on our side: the editor leaves out every zero when it saves, and `verify-db` broke off at the first missing one. What the editor changes by itself is the same in every game and does no harm. It counts the versions of a map, writes down the type of each command, and fills in two of its own defaults: the reset radius of monsters, and the largest stack of things that do not stack.
 
-What nobody has tried yet: the Windows program on an ordinary computer at home, with a virus scanner, a slow disk or a firewall that asks questions.
+What nobody has tried yet: the Windows program on Windows 10, with a strict virus scanner, or with a slow disk or internet connection.
 
 ---
 
